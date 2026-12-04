@@ -9,31 +9,281 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/CalebRose/SimFBA/dbprovider"
 	"github.com/CalebRose/SimFBA/repository"
 	"github.com/CalebRose/SimFBA/structs"
 	"github.com/CalebRose/SimFBA/util"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// We will need to rewrite this to look at training camp forms
-func RunTrainingCamps(year string) error {
+var trainingCampMigrateOnce sync.Once
+
+func ensureTrainingCampTables(db *gorm.DB) {
+	trainingCampMigrateOnce.Do(func() {
+		_ = db.AutoMigrate(
+			&structs.NFLTrainingCampPlan{},
+			&structs.NFLTrainingCampPlayerDrill{},
+			&structs.NFLTrainingCampResult{},
+		)
+	})
+}
+
+func defaultPositionDrill(position string, archetype string) string {
+	switch position {
+	case "QB":
+		if archetype == "Pocket" || archetype == "Balanced" {
+			return "screen"
+		}
+		return "dropback"
+	case "RB":
+		if archetype == "Receiving" {
+			return "jugs"
+		}
+		return "gauntlet"
+	case "FB":
+		if archetype == "Blocking" {
+			return "lead"
+		}
+		return "gauntlet"
+	case "TE":
+		if archetype == "Blocking" {
+			return "arc"
+		}
+		return "jugs"
+	case "WR":
+		return "square"
+	case "OT", "OG", "C":
+		if archetype == "Pass Blocking" {
+			return "mirror"
+		}
+		return "sled"
+	case "DT", "DE":
+		if archetype == "Pass Rush" {
+			return "rip"
+		}
+		return "shed"
+	case "OLB":
+		if archetype == "Pass Rush" || archetype == "Run Stopper" {
+			return "rip"
+		}
+		return "runfit"
+	case "ILB":
+		return "runfit"
+	case "CB":
+		return "hipturn"
+	case "FS", "SS":
+		return "centerfield"
+	case "K", "P":
+		return "accuracy"
+	default:
+		return "film"
+	}
+}
+
+// GetNFLTrainingCampData loads a team's training camp plan, per-player drills, and any results for the current NFL season.
+func GetNFLTrainingCampData(teamID uint) (structs.NFLTrainingCampPageResponse, error) {
 	db := dbprovider.GetInstance().GetDB()
+	ensureTrainingCampTables(db)
+
 	ts := GetTimestamp()
-	season := strconv.Itoa(ts.Season)
-
-	readPath := "C:\\Users\\ctros\\go\\src\\github.com\\CalebRose\\SimFBA\\data\\" + season + "\\trainingcamp.csv"
-	writePath := "C:\\Users\\ctros\\go\\src\\github.com\\CalebRose\\SimFBA\\data\\" + season + "\\trainingcamp_results.csv"
-
-	_, err := os.Stat(readPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("Training camp CSV not found for season " + season)
-	} else if err != nil {
-		return errors.New("Error checking for training camp CSV for " + season + ": " + err.Error())
+	seasonID := uint(ts.NFLSeasonID)
+	if seasonID == 0 {
+		seasonID = uint(ts.Season)
 	}
 
-	_, err = os.Stat(writePath)
+	var plan structs.NFLTrainingCampPlan
+	err := db.Where("team_id = ? AND season_id = ?", teamID, seasonID).First(&plan).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		plan = structs.NFLTrainingCampPlan{
+			TeamID:    teamID,
+			SeasonID:  seasonID,
+			TeamDrill: "team_pass",
+		}
+	} else if err != nil {
+		return structs.NFLTrainingCampPageResponse{}, err
+	}
+
+	var playerDrills []structs.NFLTrainingCampPlayerDrill
+	if err := db.Where("team_id = ? AND season_id = ?", teamID, seasonID).Find(&playerDrills).Error; err != nil {
+		return structs.NFLTrainingCampPageResponse{}, err
+	}
+
+	var results []structs.NFLTrainingCampResult
+	if err := db.Where("team_id = ? AND season_id = ?", teamID, seasonID).Find(&results).Error; err != nil {
+		return structs.NFLTrainingCampPageResponse{}, err
+	}
+
+	var totalSeasonResults int64
+	db.Model(&structs.NFLTrainingCampResult{}).Where("season_id = ?", seasonID).Count(&totalSeasonResults)
+
+	return structs.NFLTrainingCampPageResponse{
+		TeamID:       teamID,
+		SeasonID:     seasonID,
+		Phase:        int(ts.Phase),
+		IsCampOpen:   ts.RunTrainingCamps(),
+		HasRun:       totalSeasonResults > 0,
+		Plan:         plan,
+		PlayerDrills: playerDrills,
+		Results:      results,
+	}, nil
+}
+
+// SaveNFLTrainingCampPlan saves a team's team drill and per-player position drills for the current season.
+func SaveNFLTrainingCampPlan(dto structs.SaveNFLTrainingCampPlanDTO) error {
+	db := dbprovider.GetInstance().GetDB()
+	ensureTrainingCampTables(db)
+
+	ts := GetTimestamp()
+	if !ts.RunTrainingCamps() && !dto.IsAdmin {
+		return errors.New("Training Camp submissions are currently closed")
+	}
+
+	seasonID := uint(ts.NFLSeasonID)
+	if seasonID == 0 {
+		seasonID = uint(ts.Season)
+	}
+
+	var existingResults int64
+	db.Model(&structs.NFLTrainingCampResult{}).Where("season_id = ?", seasonID).Count(&existingResults)
+	if existingResults > 0 {
+		return errors.New("Training Camp has already run for this season")
+	}
+
+	teamDrill := dto.TeamDrill
+	if teamDrill != "team_pass" && teamDrill != "team_run" {
+		teamDrill = "team_pass"
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		var plan structs.NFLTrainingCampPlan
+		err := tx.Where("team_id = ? AND season_id = ?", dto.TeamID, seasonID).First(&plan).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			plan = structs.NFLTrainingCampPlan{
+				TeamID:      dto.TeamID,
+				SeasonID:    seasonID,
+				TeamDrill:   teamDrill,
+				IsSubmitted: true,
+			}
+			if err := tx.Create(&plan).Error; err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		} else {
+			plan.TeamDrill = teamDrill
+			plan.IsSubmitted = true
+			if err := tx.Save(&plan).Error; err != nil {
+				return err
+			}
+		}
+
+		for _, pd := range dto.PlayerDrills {
+			if pd.NFLPlayerID == 0 {
+				continue
+			}
+			drillRecord := structs.NFLTrainingCampPlayerDrill{
+				TeamID:               dto.TeamID,
+				SeasonID:             seasonID,
+				NFLPlayerID:          pd.NFLPlayerID,
+				PositionDrill:        pd.PositionDrill,
+				UseSecondaryPosition: pd.UseSecondaryPosition,
+			}
+			if err := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "season_id"}, {Name: "nfl_player_id"}},
+				DoUpdates: clause.AssignmentColumns([]string{"team_id", "position_drill", "use_secondary_position", "updated_at"}),
+			}).Create(&drillRecord).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func RunTrainingCamps(year string) error {
+	db := dbprovider.GetInstance().GetDB()
+	ensureTrainingCampTables(db)
+	ts := GetTimestamp()
+	seasonID := uint(ts.NFLSeasonID)
+	if seasonID == 0 {
+		seasonID = uint(ts.Season)
+	}
+	season := strconv.Itoa(ts.Season)
+
+	var existingResults int64
+	db.Model(&structs.NFLTrainingCampResult{}).Where("season_id = ?", seasonID).Count(&existingResults)
+	if existingResults > 0 {
+		return errors.New("Training camp has already run for season " + strconv.Itoa(int(seasonID)))
+	}
+
+	var plans []structs.NFLTrainingCampPlan
+	db.Where("season_id = ?", seasonID).Find(&plans)
+
+	// If no DB plans exist and legacy CSV exists, fall back to CSV mode; otherwise run from DB plans + defaults.
+	readPath := "C:\\Users\\ctros\\go\\src\\github.com\\CalebRose\\SimFBA\\data\\" + season + "\\trainingcamp.csv"
+	if len(plans) == 0 {
+		if _, err := os.Stat(readPath); err == nil {
+			return runTrainingCampsFromCSV(db, ts, season, readPath)
+		}
+	}
+
+	planByTeam := make(map[uint]structs.NFLTrainingCampPlan, len(plans))
+	for _, p := range plans {
+		planByTeam[p.TeamID] = p
+	}
+
+	var playerDrills []structs.NFLTrainingCampPlayerDrill
+	db.Where("season_id = ?", seasonID).Find(&playerDrills)
+	drillByPlayer := make(map[uint]structs.NFLTrainingCampPlayerDrill, len(playerDrills))
+	for _, pd := range playerDrills {
+		drillByPlayer[pd.NFLPlayerID] = pd
+	}
+
+	teams := GetAllNFLTeams()
+	for _, team := range teams {
+		teamDrill := "team_pass"
+		if plan, ok := planByTeam[team.ID]; ok && (plan.TeamDrill == "team_pass" || plan.TeamDrill == "team_run") {
+			teamDrill = plan.TeamDrill
+		}
+
+		players := GetNFLPlayersWithContractsByTeamID(strconv.Itoa(int(team.ID)))
+		for _, player := range players {
+			drillPosition := player.Position
+			drillArchetype := player.Archetype
+			var positionDrill string
+
+			if pd, ok := drillByPlayer[player.ID]; ok {
+				if (pd.UseSecondaryPosition || player.Position == "ATH") && player.PositionTwo != "" {
+					drillPosition = player.PositionTwo
+					drillArchetype = player.ArchetypeTwo
+				}
+				positionDrill = pd.PositionDrill
+			} else if player.Position == "ATH" && player.PositionTwo != "" {
+				drillPosition = player.PositionTwo
+				drillArchetype = player.ArchetypeTwo
+			}
+
+			if positionDrill == "" {
+				positionDrill = defaultPositionDrill(drillPosition, drillArchetype)
+			}
+
+			runDrills(player, team.ID, seasonID, drillPosition, drillArchetype, positionDrill, teamDrill, nil, db)
+		}
+	}
+
+	return nil
+}
+
+func runTrainingCampsFromCSV(db *gorm.DB, ts structs.Timestamp, season string, readPath string) error {
+	seasonID := uint(ts.NFLSeasonID)
+	if seasonID == 0 {
+		seasonID = uint(ts.Season)
+	}
+	writePath := "C:\\Users\\ctros\\go\\src\\github.com\\CalebRose\\SimFBA\\data\\" + season + "\\trainingcamp_results.csv"
+
+	_, err := os.Stat(writePath)
 	if err == nil {
 		return errors.New("Training camp output CSV already exists for " + season + ". Training camp may have already applied.")
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -44,7 +294,7 @@ func RunTrainingCamps(year string) error {
 
 	drillResultsCSV, err := os.Create(writePath)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	csvWriter := csv.NewWriter(bufio.NewWriter(drillResultsCSV))
@@ -61,6 +311,7 @@ func RunTrainingCamps(year string) error {
 		}
 
 		teamId := row[0]
+		teamIDUint, _ := strconv.ParseUint(teamId, 10, 64)
 
 		players := GetNFLPlayersWithContractsByTeamID(teamId)
 
@@ -77,13 +328,13 @@ func RunTrainingCamps(year string) error {
 			positionDrill := getPositionDrill(drillPosition, row, player)
 			teamDrill := row[12]
 
-			runDrills(player, drillPosition, drillArchetype, positionDrill, teamDrill, csvWriter, db)
+			runDrills(player, uint(teamIDUint), seasonID, drillPosition, drillArchetype, positionDrill, teamDrill, csvWriter, db)
 		}
 	}
 	return nil
 }
 
-func runDrills(player structs.NFLPlayer, drillPosition string, drillArchetype string, positionDrill string, teamDrill string, csvWriter *csv.Writer, db *gorm.DB) {
+func runDrills(player structs.NFLPlayer, teamID uint, seasonID uint, drillPosition string, drillArchetype string, positionDrill string, teamDrill string, csvWriter *csv.Writer, db *gorm.DB) {
 	positionDrillAttribute := getAttribute(drillPosition, drillArchetype, positionDrill)
 	teamDrillAttribute := getAttribute(drillPosition, drillArchetype, teamDrill)
 
@@ -126,10 +377,32 @@ func runDrills(player structs.NFLPlayer, drillPosition string, drillArchetype st
 	applyDrillResult(changedAttrs, positionDrillAttribute, positionDrillResult)
 	applyDrillResult(changedAttrs, teamDrillAttribute, teamDrillResult)
 
-	csvWriter.Write([]string{strconv.Itoa(player.PlayerID), player.TeamAbbr, drillPosition, drillArchetype, player.FirstName, player.LastName, strconv.Itoa(int(player.Age)), positionDrill, positionDrillAttribute,
-		strconv.Itoa(positionDrillResult), teamDrill, teamDrillAttribute, strconv.Itoa(teamDrillResult), eventText, injuryText,
-		strconv.Itoa(injuryWeeks)},
-	)
+	if csvWriter != nil {
+		csvWriter.Write([]string{strconv.Itoa(player.PlayerID), player.TeamAbbr, drillPosition, drillArchetype, player.FirstName, player.LastName, strconv.Itoa(int(player.Age)), positionDrill, positionDrillAttribute,
+			strconv.Itoa(positionDrillResult), teamDrill, teamDrillAttribute, strconv.Itoa(teamDrillResult), eventText, injuryText,
+			strconv.Itoa(injuryWeeks)},
+		)
+	}
+
+	resultRecord := structs.NFLTrainingCampResult{
+		TeamID:                 teamID,
+		SeasonID:               seasonID,
+		NFLPlayerID:            player.ID,
+		PlayerName:             player.FirstName + " " + player.LastName,
+		DrillPosition:          drillPosition,
+		Archetype:              drillArchetype,
+		PositionDrill:          positionDrill,
+		PositionDrillAttribute: positionDrillAttribute,
+		PositionDrillResult:    positionDrillResult,
+		TeamDrill:              teamDrill,
+		TeamDrillAttribute:     teamDrillAttribute,
+		TeamDrillResult:        teamDrillResult,
+		EventText:              eventText,
+		InjuryText:             injuryText,
+		WeeksOut:               injuryWeeks,
+	}
+	db.Create(&resultRecord)
+
 	player.ApplyTrainingCampInfo(*changedAttrs)
 	player.GetOverall()
 

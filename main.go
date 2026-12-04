@@ -470,6 +470,8 @@ func handleRequests() http.Handler {
 
 	// Training Camp
 	apiRouter.HandleFunc("/nfl/training/camp/{year}", controller.RunTrainingCamps).Methods("GET")
+	apiRouter.HandleFunc("/nfl/training/camp/team/{teamID}", controller.GetNFLTrainingCampData).Methods("GET")
+	apiRouter.HandleFunc("/nfl/training/camp/save", controller.SaveNFLTrainingCampPlan).Methods("POST")
 
 	// Transfer Intentions
 	apiRouter.HandleFunc("/simfba/sync/transfer/intention", controller.ProcessTransferIntention).Methods("GET")
