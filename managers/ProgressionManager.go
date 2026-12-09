@@ -113,7 +113,10 @@ func CFBProgressionMain() {
 					repository.CreateHistoricCFBPlayerRecord(hcp, db)
 
 					message := player.Position + " " + player.FirstName + " " + player.LastName + " has graduated from " + player.TeamAbbr + "!"
-					if (player.Year < 5 && player.IsRedshirt) || (player.Year < 4 && !player.IsRedshirt) {
+					// ProgressCollegePlayer already incremented player.Year by 1, so:
+					// - Redshirt Seniors (Year 5 -> 6) and Seniors (Year 4 -> 5) graduated naturally
+					// - Redshirt Juniors (Year 4 -> 5), Juniors (Year 3 -> 4), and Redshirt Sophomores (Year 3 -> 4) declared early
+					if (player.Year < 6 && player.IsRedshirt) || (player.Year < 5 && !player.IsRedshirt) {
 						message = "Breaking News! " + player.Position + " " + player.FirstName + " " + player.LastName + " is declaring early from " + player.TeamAbbr + ", and will be eligible for the SimNFL Draft!"
 					}
 
@@ -2858,10 +2861,11 @@ func DetermineIfDeclaring(player structs.CollegePlayer, avgSnaps int) bool {
 	// Year 4 AND redshirt == Redshirt Junior
 	// Year 3 AND redshirt == Redshirt Sophomore
 	// Year 2 AND redshirt == Redshirt Freshmen
-	// All players that are freshmen, redshirt freshmen, sophomore, redshirt sophomores, and non-redshirt juniors
+	// Early-declare eligible: Redshirt Sophomores (So), Juniors (Jr), and Redshirt Juniors (Jr)
 	isRedshirtSophomore := player.Year == 3 && player.IsRedshirt
 	isJunior := player.Year == 3 && !player.IsRedshirt
-	if !isJunior && !isRedshirtSophomore {
+	isRedshirtJunior := player.Year == 4 && player.IsRedshirt
+	if !isJunior && !isRedshirtSophomore && !isRedshirtJunior {
 		return false
 	}
 
