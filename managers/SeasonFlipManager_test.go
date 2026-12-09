@@ -21,12 +21,12 @@ func TestPlanSeasonFlipGuards(t *testing.T) {
 	}
 
 	// Missing ExpectedCurrentSeason fails
-	if _, err := planSeasonFlip(ts, structs.FlipSeasonDTO{}); err == nil {
+	if _, err := planSeasonFlip(ts, structs.FlipSeasonDTO{}, nil, nil); err == nil {
 		t.Fatalf("expected error when ExpectedCurrentSeason is omitted")
 	}
 
 	// Mismatched ExpectedCurrentSeason (double-flip protection) fails
-	if _, err := planSeasonFlip(ts, structs.FlipSeasonDTO{ExpectedCurrentSeason: 2026}); err == nil {
+	if _, err := planSeasonFlip(ts, structs.FlipSeasonDTO{ExpectedCurrentSeason: 2026}, nil, nil); err == nil {
 		t.Fatalf("expected error when ExpectedCurrentSeason does not match ts.Season")
 	}
 
@@ -36,7 +36,7 @@ func TestPlanSeasonFlipGuards(t *testing.T) {
 		RunCollegeProgression: boolPtr(false),
 		RunNFLProgression:     boolPtr(true),
 		AdvanceSeason:         boolPtr(true),
-	}); err == nil {
+	}, nil, nil); err == nil {
 		t.Fatalf("expected error when advancing season without college progression")
 	}
 
@@ -46,18 +46,19 @@ func TestPlanSeasonFlipGuards(t *testing.T) {
 		RunCollegeProgression: boolPtr(true),
 		RunNFLProgression:     boolPtr(false),
 		AdvanceSeason:         boolPtr(true),
-	}); err == nil {
+	}, nil, nil); err == nil {
 		t.Fatalf("expected error when advancing season without NFL progression")
 	}
 
 	// All steps disabled fails
 	if _, err := planSeasonFlip(ts, structs.FlipSeasonDTO{
 		ExpectedCurrentSeason:  2027,
+		RunSchemaMigrations:    boolPtr(false),
 		RunCollegeProgression:  boolPtr(false),
 		RunNFLProgression:      boolPtr(false),
 		Apply5YearModelCleanup: false,
 		AdvanceSeason:          boolPtr(false),
-	}); err == nil {
+	}, nil, nil); err == nil {
 		t.Fatalf("expected error when no season flip steps are enabled")
 	}
 }
@@ -71,39 +72,81 @@ func TestPlanSeasonFlipFullAndRetry(t *testing.T) {
 		ProgressedProfessionalPlayers: false,
 	}
 
+	pending := []string{"2028_01_base_gameplan_columns", "2028_02_admin_page_updates_columns"}
 	plan, err := planSeasonFlip(ts, structs.FlipSeasonDTO{
 		ExpectedCurrentSeason:  2027,
 		Apply5YearModelCleanup: true,
-	})
+	}, pending, nil)
 	if err != nil {
 		t.Fatalf("unexpected error for full flip plan: %v", err)
 	}
-	if !plan.runCollege || !plan.apply5YearCleanup || !plan.runNFL || !plan.advanceSeason {
-		t.Fatalf("expected all 4 steps planned, got %+v", plan)
+	if !plan.runMigrations || !plan.runCollege || !plan.apply5YearCleanup || !plan.runNFL || !plan.advanceSeason {
+		t.Fatalf("expected all 5 steps planned, got %+v", plan)
 	}
-	if len(plan.plannedStepResults) != 4 {
-		t.Fatalf("expected 4 planned steps, got %d", len(plan.plannedStepResults))
+	if len(plan.plannedStepResults) != 5 {
+		t.Fatalf("expected 5 planned steps, got %d", len(plan.plannedStepResults))
 	}
-	expectedOrder := []string{"college_progression", "five_year_model_cleanup", "nfl_progression", "advance_season"}
+	expectedOrder := []string{
+		"schema_migrations",
+		"college_progression",
+		"five_year_model_cleanup",
+		"nfl_progression",
+		"advance_season",
+	}
 	for i, want := range expectedOrder {
 		if plan.plannedStepResults[i].Step != want || plan.plannedStepResults[i].Status != "planned" {
 			t.Fatalf("step %d: got (%s, %s), want (%s, planned)", i, plan.plannedStepResults[i].Step, plan.plannedStepResults[i].Status, want)
 		}
 	}
 
-	// Retry after CFB progression already finished skips college progression safely
+	// Retry after migrations + CFB progression already finished skips both safely
 	ts.ProgressedCollegePlayers = true
 	retryPlan, err := planSeasonFlip(ts, structs.FlipSeasonDTO{
 		ExpectedCurrentSeason: 2027,
-	})
+	}, nil, pending)
 	if err != nil {
 		t.Fatalf("unexpected error on retry plan: %v", err)
 	}
-	if retryPlan.runCollege || !retryPlan.skipCollege || !retryPlan.runNFL || !retryPlan.advanceSeason {
-		t.Fatalf("expected college skipped and NFL+advance planned, got %+v", retryPlan)
+	if retryPlan.runMigrations || !retryPlan.skipMigrations || retryPlan.runCollege || !retryPlan.skipCollege || !retryPlan.runNFL || !retryPlan.advanceSeason {
+		t.Fatalf("expected migrations+college skipped and NFL+advance planned, got %+v", retryPlan)
 	}
-	if retryPlan.plannedStepResults[0].Step != "college_progression" || retryPlan.plannedStepResults[0].Status != "skipped" {
-		t.Fatalf("expected college_progression skipped, got %+v", retryPlan.plannedStepResults[0])
+	if retryPlan.plannedStepResults[0].Step != "schema_migrations" || retryPlan.plannedStepResults[0].Status != "skipped" {
+		t.Fatalf("expected schema_migrations skipped, got %+v", retryPlan.plannedStepResults[0])
+	}
+	if retryPlan.plannedStepResults[1].Step != "college_progression" || retryPlan.plannedStepResults[1].Status != "skipped" {
+		t.Fatalf("expected college_progression skipped, got %+v", retryPlan.plannedStepResults[1])
+	}
+}
+
+func TestFilterPendingMigrationsAndRegistry(t *testing.T) {
+	ids := RegisteredSchemaMigrationIDs()
+	if len(ids) == 0 {
+		t.Fatalf("expected registered schema migrations to be non-empty")
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			t.Fatalf("found empty migration ID")
+		}
+		if seen[id] {
+			t.Fatalf("duplicate migration ID registered: %s", id)
+		}
+		seen[id] = true
+	}
+
+	applied := map[string]bool{
+		ids[0]: true,
+		ids[1]: true,
+	}
+	pending, skipped := filterPendingMigrations(registeredSchemaMigrations, applied)
+	if len(skipped) != 2 {
+		t.Fatalf("expected 2 skipped migrations, got %d (%v)", len(skipped), skipped)
+	}
+	if len(pending) != len(ids)-2 {
+		t.Fatalf("expected %d pending migrations, got %d", len(ids)-2, len(pending))
+	}
+	if pending[0].ID != ids[2] {
+		t.Fatalf("expected first pending migration to be %s, got %s", ids[2], pending[0].ID)
 	}
 }
 

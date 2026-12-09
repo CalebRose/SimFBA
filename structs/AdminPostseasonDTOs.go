@@ -24,11 +24,16 @@ type ProDayNominationDTO struct {
 
 type FlipSeasonDTO struct {
 	ExpectedCurrentSeason  int   `json:"ExpectedCurrentSeason"`
+	RunSchemaMigrations    *bool `json:"RunSchemaMigrations,omitempty"`
 	RunCollegeProgression  *bool `json:"RunCollegeProgression,omitempty"`
 	RunNFLProgression      *bool `json:"RunNFLProgression,omitempty"`
 	Apply5YearModelCleanup bool  `json:"Apply5YearModelCleanup"`
 	AdvanceSeason          *bool `json:"AdvanceSeason,omitempty"`
 	DryRun                 bool  `json:"DryRun"`
+}
+
+type RunMigrationsDTO struct {
+	DryRun bool `json:"DryRun"`
 }
 
 type FlipSeasonStepResult struct {

@@ -17,13 +17,15 @@ var (
 )
 
 type seasonFlipPlan struct {
-	runCollege          bool
-	skipCollege         bool
-	apply5YearCleanup   bool
-	runNFL              bool
-	skipNFL             bool
-	advanceSeason       bool
-	plannedStepResults  []structs.FlipSeasonStepResult
+	runMigrations      bool
+	skipMigrations     bool
+	runCollege         bool
+	skipCollege        bool
+	apply5YearCleanup  bool
+	runNFL             bool
+	skipNFL            bool
+	advanceSeason      bool
+	plannedStepResults []structs.FlipSeasonStepResult
 }
 
 func boolOrDefault(val *bool, fallback bool) bool {
@@ -34,7 +36,7 @@ func boolOrDefault(val *bool, fallback bool) bool {
 }
 
 // planSeasonFlip validates all season-flip guardrails and determines the exact ordered steps.
-func planSeasonFlip(ts structs.Timestamp, dto structs.FlipSeasonDTO) (seasonFlipPlan, error) {
+func planSeasonFlip(ts structs.Timestamp, dto structs.FlipSeasonDTO, pendingMigrations, appliedMigrations []string) (seasonFlipPlan, error) {
 	if dto.ExpectedCurrentSeason <= 0 {
 		return seasonFlipPlan{}, fmt.Errorf("ExpectedCurrentSeason is required (e.g., %d) as a double-flip safety check", ts.Season)
 	}
@@ -42,11 +44,12 @@ func planSeasonFlip(ts structs.Timestamp, dto structs.FlipSeasonDTO) (seasonFlip
 		return seasonFlipPlan{}, fmt.Errorf("expected current season %d, but database timestamp is at season %d", dto.ExpectedCurrentSeason, ts.Season)
 	}
 
+	wantMigrations := boolOrDefault(dto.RunSchemaMigrations, true)
 	wantCollege := boolOrDefault(dto.RunCollegeProgression, true)
 	wantNFL := boolOrDefault(dto.RunNFLProgression, true)
 	wantAdvance := boolOrDefault(dto.AdvanceSeason, true)
 
-	if !wantCollege && !wantNFL && !dto.Apply5YearModelCleanup && !wantAdvance {
+	if !wantMigrations && !wantCollege && !wantNFL && !dto.Apply5YearModelCleanup && !wantAdvance {
 		return seasonFlipPlan{}, fmt.Errorf("at least one season flip step must be enabled")
 	}
 
@@ -62,6 +65,24 @@ func planSeasonFlip(ts structs.Timestamp, dto structs.FlipSeasonDTO) (seasonFlip
 	plan := seasonFlipPlan{
 		apply5YearCleanup: dto.Apply5YearModelCleanup,
 		advanceSeason:     wantAdvance,
+	}
+
+	if wantMigrations {
+		if len(pendingMigrations) == 0 {
+			plan.skipMigrations = true
+			plan.plannedStepResults = append(plan.plannedStepResults, structs.FlipSeasonStepResult{
+				Step:    "schema_migrations",
+				Status:  "skipped",
+				Details: fmt.Sprintf("All %d registered schema migration(s) are already applied", len(appliedMigrations)),
+			})
+		} else {
+			plan.runMigrations = true
+			plan.plannedStepResults = append(plan.plannedStepResults, structs.FlipSeasonStepResult{
+				Step:    "schema_migrations",
+				Status:  "planned",
+				Details: formatMigrationSummary("Apply", pendingMigrations),
+			})
+		}
 	}
 
 	if wantCollege {
@@ -131,7 +152,16 @@ func FlipSeason(dto structs.FlipSeasonDTO) (structs.FlipSeasonResponse, error) {
 	ts := GetTimestamp()
 	previousSeason := ts.Season
 
-	plan, err := planSeasonFlip(ts, dto)
+	var pendingMigrations, appliedMigrations []string
+	if boolOrDefault(dto.RunSchemaMigrations, true) {
+		var inspectErr error
+		pendingMigrations, appliedMigrations, inspectErr = InspectPendingSchemaMigrations(db)
+		if inspectErr != nil {
+			return structs.FlipSeasonResponse{}, fmt.Errorf("failed inspecting schema migrations: %w", inspectErr)
+		}
+	}
+
+	plan, err := planSeasonFlip(ts, dto, pendingMigrations, appliedMigrations)
 	if err != nil {
 		return structs.FlipSeasonResponse{}, err
 	}
@@ -149,6 +179,27 @@ func FlipSeason(dto structs.FlipSeasonDTO) (structs.FlipSeasonResponse, error) {
 	}
 
 	steps := make([]structs.FlipSeasonStepResult, 0, len(plan.plannedStepResults))
+
+	// 0. Pending Schema Migrations (detect and apply only new migrations)
+	if plan.skipMigrations {
+		steps = append(steps, structs.FlipSeasonStepResult{
+			Step:    "schema_migrations",
+			Status:  "skipped",
+			Details: fmt.Sprintf("All %d registered schema migration(s) were already applied", len(appliedMigrations)),
+		})
+	} else if plan.runMigrations {
+		appliedNow, skippedNow, migErr := RunPendingSchemaMigrations(db)
+		if migErr != nil {
+			return structs.FlipSeasonResponse{}, fmt.Errorf("failed running schema migrations: %w", migErr)
+		}
+		// Refresh timestamp in case a migration added new columns to timestamps
+		ts = GetTimestamp()
+		steps = append(steps, structs.FlipSeasonStepResult{
+			Step:    "schema_migrations",
+			Status:  "completed",
+			Details: fmt.Sprintf("%s (%d already applied)", formatMigrationSummary("Applied", appliedNow), len(skippedNow)),
+		})
+	}
 
 	// 1. College Progressions, Early Declarations, and NFL Draftee Creation
 	if plan.skipCollege {

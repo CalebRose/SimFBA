@@ -100,6 +100,7 @@ func handleRequests() http.Handler {
 	apiRouter.HandleFunc("/simfba/sync/timestamp/", controller.SyncTimestamp).Methods("POST")
 	apiRouter.HandleFunc("/admin/timestamp/update", controller.UpdateTimestampDirect).Methods("PUT", "POST")
 	apiRouter.HandleFunc("/admin/season/flip", controller.FlipSeason).Methods("POST")
+	apiRouter.HandleFunc("/admin/migrations/run", controller.RunSchemaMigrations).Methods("POST")
 	apiRouter.HandleFunc("/admin/cfb/postseason/games", controller.GetCFBPostseasonGames).Methods("GET")
 	apiRouter.HandleFunc("/admin/cfb/conference-championship/save", controller.SaveCFBConferenceChampionship).Methods("POST")
 	apiRouter.HandleFunc("/admin/cfb/game/delete/{gameID}", controller.DeleteCFBPostseasonGame).Methods("POST")
