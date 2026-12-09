@@ -113,10 +113,7 @@ func CFBProgressionMain() {
 					repository.CreateHistoricCFBPlayerRecord(hcp, db)
 
 					message := player.Position + " " + player.FirstName + " " + player.LastName + " has graduated from " + player.TeamAbbr + "!"
-					// ProgressCollegePlayer already incremented player.Year by 1, so:
-					// - Redshirt Seniors (Year 5 -> 6) and Seniors (Year 4 -> 5) graduated naturally
-					// - Redshirt Juniors (Year 4 -> 5), Juniors (Year 3 -> 4), and Redshirt Sophomores (Year 3 -> 4) declared early
-					if (player.Year < 6 && player.IsRedshirt) || (player.Year < 5 && !player.IsRedshirt) {
+					if (player.Year < 5 && player.IsRedshirt) || (player.Year < 4 && !player.IsRedshirt) {
 						message = "Breaking News! " + player.Position + " " + player.FirstName + " " + player.LastName + " is declaring early from " + player.TeamAbbr + ", and will be eligible for the SimNFL Draft!"
 					}
 
