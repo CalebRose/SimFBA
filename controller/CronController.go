@@ -7,7 +7,7 @@ import (
 	"github.com/CalebRose/SimFBA/dbprovider"
 	"github.com/CalebRose/SimFBA/managers"
 	"github.com/CalebRose/SimFBA/repository"
-	"github.com/CalebRose/SimFBA/structs"
+	// "github.com/CalebRose/SimFBA/structs"
 )
 
 func CronTest() {
@@ -105,12 +105,13 @@ func SyncToNextWeekViaCron() {
 			ts.TransferPortalRound = 1
 		}
 
-		if ts.ReadyForSeasonMigration() {
-			db := dbprovider.GetInstance().GetDB()
-			ts.MoveUpSeason()
-			repository.SaveTimestamp(ts, db)
-			managers.GenerateOffseasonData()
-		}
+		// Season migration disabled via cron — run manually via POST /api/admin/season/flip
+		// if ts.ReadyForSeasonMigration() {
+		// 	db := dbprovider.GetInstance().GetDB()
+		// 	ts.MoveUpSeason()
+		// 	repository.SaveTimestamp(ts, db)
+		// 	managers.GenerateOffseasonData()
+		// }
 		repository.SaveTimestamp(ts, db)
 	}
 }
@@ -121,7 +122,7 @@ func SyncPhaseTuesdayViaCron() {
 	if !ts.RunCron {
 		return
 	}
-	db := dbprovider.GetInstance().GetDB()
+	// db := dbprovider.GetInstance().GetDB()
 	if ts.RunGenerateWeatherFunction() {
 		// Generate weather for existing CFB Games
 		managers.GenerateWeatherForGames()
@@ -138,25 +139,26 @@ func SyncPhaseTuesdayViaCron() {
 		managers.CalculatePlayerMinimumAndAAVValues()
 	}
 
-	if ts.RunCollegeProgressions() {
-		// Reset progression flags on all teams and players before running
-		db.Model(&structs.CollegeTeam{}).Where("id > ?", 0).Updates(map[string]interface{}{"players_progressed": false, "recruits_added": false})
-		db.Model(&structs.CollegePlayer{}).Where("id > ?", 0).Update("has_progressed", false)
-
-		managers.CFBProgressionMain()
-		ts.ToggleCollegeProgression()
-		managers.RecruitingAndTransferPortalCleanUp()
-		repository.SaveTimestamp(ts, db)
-	}
-
-	if ts.RunProfessionalProgressions() {
-		// Reset progression flags on all teams and players before running
-		db.Model(&structs.NFLPlayer{}).Where("id > ?", 0).Update("has_progressed", false)
-		managers.NFLProgressionMain()
-		ts.ToggleProfessionalProgression()
-		managers.FreeAgencyCleanUp()
-		repository.SaveTimestamp(ts, db)
-	}
+	// College & NFL progressions disabled via cron — run manually via POST /api/admin/season/flip
+	// if ts.RunCollegeProgressions() {
+	// 	// Reset progression flags on all teams and players before running
+	// 	db.Model(&structs.CollegeTeam{}).Where("id > ?", 0).Updates(map[string]interface{}{"players_progressed": false, "recruits_added": false})
+	// 	db.Model(&structs.CollegePlayer{}).Where("id > ?", 0).Update("has_progressed", false)
+	//
+	// 	managers.CFBProgressionMain()
+	// 	ts.ToggleCollegeProgression()
+	// 	managers.RecruitingAndTransferPortalCleanUp()
+	// 	repository.SaveTimestamp(ts, db)
+	// }
+	//
+	// if ts.RunProfessionalProgressions() {
+	// 	// Reset progression flags on all teams and players before running
+	// 	db.Model(&structs.NFLPlayer{}).Where("id > ?", 0).Update("has_progressed", false)
+	// 	managers.NFLProgressionMain()
+	// 	ts.ToggleProfessionalProgression()
+	// 	managers.FreeAgencyCleanUp()
+	// 	repository.SaveTimestamp(ts, db)
+	// }
 }
 
 // Sync Phase Wednesday via Cron - Handling separate actions based on the current phase of the season.

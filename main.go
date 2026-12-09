@@ -98,6 +98,8 @@ func handleRequests() http.Handler {
 	// apiRouter.HandleFunc("/admin/fire/it/up/", controller.FireItUp).Methods("GET")
 	apiRouter.HandleFunc("/simfba/get/timestamp/", controller.GetCurrentTimestamp).Methods("GET")
 	apiRouter.HandleFunc("/simfba/sync/timestamp/", controller.SyncTimestamp).Methods("POST")
+	apiRouter.HandleFunc("/admin/season/flip", controller.FlipSeason).Methods("POST")
+	apiRouter.HandleFunc("/admin/migrations/run", controller.RunSchemaMigrations).Methods("POST")
 	apiRouter.HandleFunc("/simfba/sync/week/", controller.SyncWeek).Methods("GET")
 	apiRouter.HandleFunc("/simfba/sync/timeslot/{timeslot}", controller.SyncTimeslot).Methods("GET")
 	// apiRouter.HandleFunc("/simfba/regress/timeslot/{timeslot}", controller.RegressTimeslot).Methods("GET")
