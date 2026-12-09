@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/CalebRose/SimFBA/managers"
 	"github.com/CalebRose/SimFBA/repository"
 	"github.com/CalebRose/SimFBA/structs"
+	"github.com/CalebRose/SimFBA/ws"
 	"github.com/gorilla/mux"
 )
 
@@ -157,4 +159,44 @@ func NFLAttributePercentilesReport(w http.ResponseWriter, r *http.Request) {
 
 func CFBAttributePercentilesReport(w http.ResponseWriter, r *http.Request) {
 	managers.CFBAttributePercentilesReport()
+}
+
+func FlipSeason(w http.ResponseWriter, r *http.Request) {
+	var dto structs.FlipSeasonDTO
+	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res, err := managers.FlipSeason(dto)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, managers.ErrSeasonFlipInProgress) {
+			status = http.StatusConflict
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+
+	if !dto.DryRun {
+		ws.BroadcastTSUpdate(res.Timestamp)
+	}
+	json.NewEncoder(w).Encode(res)
+}
+
+func RunSchemaMigrations(w http.ResponseWriter, r *http.Request) {
+	var dto structs.RunMigrationsDTO
+	if r.Body != nil && r.ContentLength > 0 {
+		if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+
+	res, err := managers.RunPendingSchemaMigrationsAdmin(dto.DryRun)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	json.NewEncoder(w).Encode(res)
 }
