@@ -43,15 +43,15 @@ func CFBProgressionMain() {
 				// Get Average Snaps
 				avgSnaps := getAverageSnaps(stats)
 
-				// Run Function to Determine if Player is Declaring Early
-				willDeclare := DetermineIfDeclaring(player, avgSnaps)
-
-				// Progress the Player
+				// Progress player attributes, overall, and age before evaluating declaration
 				if player.PrimeAge == 0 {
 					pa := util.GetPrimeAge(player.Position, player.Archetype)
 					player.AssignPrimeAge(uint(pa))
 				}
-				player = ProgressCollegePlayer(player, SeasonID, stats, snaps)
+				player = ProgressCollegePlayerAttributes(player, SeasonID, stats, snaps)
+
+				// Run Function to Determine if Player is Declaring Early using post-progression Overall and just-finished Year/Redshirt
+				willDeclare := DetermineIfDeclaring(player, avgSnaps)
 
 				if willDeclare {
 					player.GraduatePlayer()
@@ -125,6 +125,11 @@ func CFBProgressionMain() {
 					// GraduatedCollegePlayer will be a copy of the collegeplayers table, but only for historical players
 					repository.DeleteCollegePlayerRecord(player, db)
 					continue
+				}
+				// Returning player: advance class year and finalize redshirt status
+				player.Year++
+				if player.IsRedshirting {
+					player.SetRedshirtStatus()
 				}
 				fmt.Println("Saved " + player.FirstName + " " + player.LastName + "'s record")
 				repository.SaveCollegePlayerRecord(player, db)
@@ -1079,6 +1084,15 @@ func ProgressNFLPlayer(np structs.NFLPlayer, SeasonID string, totalSnaps, SnapsP
 }
 
 func ProgressCollegePlayer(cp structs.CollegePlayer, SeasonID string, stats []structs.CollegePlayerStats, snaps structs.CollegePlayerSeasonSnaps) structs.CollegePlayer {
+	cp = ProgressCollegePlayerAttributes(cp, SeasonID, stats, snaps)
+	cp.Year++
+	if cp.IsRedshirting {
+		cp.SetRedshirtStatus()
+	}
+	return cp
+}
+
+func ProgressCollegePlayerAttributes(cp structs.CollegePlayer, SeasonID string, stats []structs.CollegePlayerStats, snaps structs.CollegePlayerSeasonSnaps) structs.CollegePlayer {
 	totalSnaps := 0
 
 	for _, stat := range stats {
@@ -1696,12 +1710,8 @@ func ProgressCollegePlayer(cp structs.CollegePlayer, SeasonID string, stats []st
 		ZoneCoverage:  ZoneCoverage,
 	}
 
-	cp.Progress(progressions, false)
-
-	if cp.IsRedshirting {
-		cp.SetRedshirtStatus()
-	}
-
+	cp.Progress(progressions, true)
+	cp.Age++
 	cp.GetOverall()
 
 	return cp
@@ -2858,10 +2868,11 @@ func DetermineIfDeclaring(player structs.CollegePlayer, avgSnaps int) bool {
 	// Year 4 AND redshirt == Redshirt Junior
 	// Year 3 AND redshirt == Redshirt Sophomore
 	// Year 2 AND redshirt == Redshirt Freshmen
-	// All players that are freshmen, redshirt freshmen, sophomore, redshirt sophomores, and non-redshirt juniors
+	// Early-declare eligible: Redshirt Sophomores (So), Juniors (Jr), and Redshirt Juniors (Jr)
 	isRedshirtSophomore := player.Year == 3 && player.IsRedshirt
 	isJunior := player.Year == 3 && !player.IsRedshirt
-	if !isJunior && !isRedshirtSophomore {
+	isRedshirtJunior := player.Year == 4 && player.IsRedshirt
+	if !isJunior && !isRedshirtSophomore && !isRedshirtJunior {
 		return false
 	}
 

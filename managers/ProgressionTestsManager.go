@@ -60,11 +60,11 @@ func CFBProgressionExport(w http.ResponseWriter) {
 				// Get Average Snaps
 				avgSnaps := getAverageSnaps(stats)
 
-				// Run Function to Determine if Player is Declaring Early
-				willDeclare := DetermineIfDeclaring(player, avgSnaps)
+				// Progress player attributes, overall, and age before evaluating declaration
+				player = ProgressCollegePlayerAttributes(player, SeasonID, stats, snaps)
 
-				// Progress the Player
-				player = ProgressCollegePlayer(player, SeasonID, stats, snaps)
+				// Run Function to Determine if Player is Declaring Early using post-progression Overall and just-finished Year/Redshirt
+				willDeclare := DetermineIfDeclaring(player, avgSnaps)
 
 				if willDeclare {
 					player.GraduatePlayer()
@@ -138,6 +138,11 @@ func CFBProgressionExport(w http.ResponseWriter) {
 					}
 					csvRows = append(csvRows, playerRow)
 					continue
+				}
+				// Returning player: advance class year and finalize redshirt status
+				player.Year++
+				if player.IsRedshirting {
+					player.SetRedshirtStatus()
 				}
 				csvModel := structs.MapPlayerToCSVModel(player)
 				idStr := strconv.Itoa(int(player.ID))
