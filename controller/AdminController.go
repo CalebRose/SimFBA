@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -393,4 +394,27 @@ func SubmitProDayNominations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	json.NewEncoder(w).Encode("Successfully saved Pro Day nominations")
+}
+
+func FlipSeason(w http.ResponseWriter, r *http.Request) {
+	var dto structs.FlipSeasonDTO
+	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res, err := managers.FlipSeason(dto)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, managers.ErrSeasonFlipInProgress) {
+			status = http.StatusConflict
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+
+	if !dto.DryRun {
+		ws.BroadcastTSUpdate(res.Timestamp)
+	}
+	json.NewEncoder(w).Encode(res)
 }
