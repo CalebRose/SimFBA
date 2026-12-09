@@ -21,7 +21,8 @@ type UpdateTimestampDTO struct {
 	NFLSundayNoon      bool
 	NFLSundayAfternoon bool
 	NFLSundayEvening   bool
-	NFLMondayEvening   bool
+	NFLMondayEvening       bool
+	AllowProDayNominations *bool
 }
 
 type Timestamp struct {
@@ -77,6 +78,7 @@ type Timestamp struct {
 	ProgressedProfessionalPlayers bool
 	TransferPortalPhase           uint
 	TransferPortalRound           uint
+	AllowProDayNominations        bool
 }
 
 func (t *Timestamp) MoveUpPhase() {
