@@ -888,7 +888,6 @@ func GetWeeksInASeason(seasonID string, weekID string) []structs.CollegeWeek {
 // UpdateTimestampDirect directly updates the timestamp fields and saves to DB.
 func UpdateTimestampDirect(dto structs.UpdateTimestampDTO) (structs.Timestamp, error) {
 	db := dbprovider.GetInstance().GetDB()
-	db.AutoMigrate(&structs.Timestamp{})
 	ts := GetTimestamp()
 
 	if dto.WeekID > 0 {
@@ -925,7 +924,9 @@ func UpdateTimestampDirect(dto structs.UpdateTimestampDTO) (structs.Timestamp, e
 	ts.NFLSundayAfternoon = dto.NFLSundayAfternoon
 	ts.NFLSundayEvening = dto.NFLSundayEvening
 	ts.NFLMondayEvening = dto.NFLMondayEvening
-	ts.AllowProDayNominations = dto.AllowProDayNominations
+	if dto.AllowProDayNominations != nil {
+		ts.AllowProDayNominations = *dto.AllowProDayNominations
+	}
 
 	err := db.Save(&ts).Error
 	return ts, err

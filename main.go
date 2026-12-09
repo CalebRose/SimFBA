@@ -178,6 +178,7 @@ func handleRequests() http.Handler {
 	apiRouter.HandleFunc("/nfl/draft/time/change", controller.ToggleDraftTime).Methods("GET")
 	apiRouter.HandleFunc("/nfl/draft/create/scoutprofile", controller.AddPlayerToScoutBoard).Methods("POST")
 	apiRouter.HandleFunc("/nfl/draft/reveal/attribute", controller.RevealScoutingAttribute).Methods("POST")
+	apiRouter.HandleFunc("/nfl/draft/private-workout", controller.RunPrivateWorkouts).Methods("POST")
 	apiRouter.HandleFunc("/nfl/draft/remove/{id}", controller.RemovePlayerFromScoutBoard).Methods("GET")
 	apiRouter.HandleFunc("/nfl/draft/scout/{id}", controller.GetScoutingDataByDraftee).Methods("GET")
 	// apiRouter.HandleFunc("/nfl/draft/boom/bust", controller.BoomOrBust).Methods("GET")

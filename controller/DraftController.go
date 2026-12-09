@@ -122,6 +122,22 @@ func RevealScoutingAttribute(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(saveComplete)
 }
 
+func RunPrivateWorkouts(w http.ResponseWriter, r *http.Request) {
+	var dto models.PrivateWorkoutDTO
+	err := json.NewDecoder(r.Body).Decode(&dto)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if err := managers.RunPrivateWorkouts(dto); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	json.NewEncoder(w).Encode(true)
+}
+
 func RemovePlayerFromScoutBoard(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	id := vars["id"]

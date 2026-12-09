@@ -21,8 +21,8 @@ type UpdateTimestampDTO struct {
 	NFLSundayNoon      bool
 	NFLSundayAfternoon bool
 	NFLSundayEvening   bool
-	NFLMondayEvening   bool
-	AllowProDayNominations bool
+	NFLMondayEvening       bool
+	AllowProDayNominations *bool
 }
 
 type Timestamp struct {

@@ -46,6 +46,7 @@ type ScoutingProfile struct {
 	ShowPotential    bool
 	RemovedFromBoard bool
 	ShowCount        uint
+	PrivateWorkout   bool
 	Draftee          NFLDraftee `gorm:"foreignKey:PlayerID;references:PlayerID"`
 }
 
@@ -81,6 +82,32 @@ func (sp *ScoutingProfile) ReplaceOnBoard() {
 	sp.RemovedFromBoard = false
 }
 
+func (sp *ScoutingProfile) IsPrivateWorkoutCompleted() bool {
+	return sp.PrivateWorkout || (sp.ShowAttribute1 &&
+		sp.ShowAttribute2 &&
+		sp.ShowAttribute3 &&
+		sp.ShowAttribute4 &&
+		sp.ShowAttribute5 &&
+		sp.ShowAttribute6 &&
+		sp.ShowAttribute7 &&
+		sp.ShowAttribute8 &&
+		sp.ShowPotential)
+}
+
+func (sp *ScoutingProfile) CompletePrivateWorkout() {
+	sp.ShowAttribute1 = true
+	sp.ShowAttribute2 = true
+	sp.ShowAttribute3 = true
+	sp.ShowAttribute4 = true
+	sp.ShowAttribute5 = true
+	sp.ShowAttribute6 = true
+	sp.ShowAttribute7 = true
+	sp.ShowAttribute8 = true
+	sp.ShowPotential = true
+	sp.ShowCount = 9
+	sp.PrivateWorkout = true
+}
+
 type ScoutingProfileDTO struct {
 	PlayerID uint
 	TeamID   uint
@@ -91,6 +118,13 @@ type RevealAttributeDTO struct {
 	Attribute      string
 	Points         uint
 	TeamID         uint
+}
+
+type PrivateWorkoutDTO struct {
+	TeamID          uint   `json:"TeamID"`
+	ScoutProfileIDs []uint `json:"ScoutProfileIDs"`
+	PlayerIDs       []uint `json:"PlayerIDs"`
+	Points          uint   `json:"Points"`
 }
 
 type ScoutingDataResponse struct {

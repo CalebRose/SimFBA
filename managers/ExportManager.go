@@ -1311,6 +1311,25 @@ func formatEventUint8(v uint8) string {
 	return strconv.Itoa(int(v))
 }
 
+func buildDrafteeLookupMaps(draftees []models.NFLDraftee) (map[uint]models.NFLDraftee, map[uint]models.NFLDraftee) {
+	byID := make(map[uint]models.NFLDraftee, len(draftees))
+	byPlayerID := make(map[uint]models.NFLDraftee, len(draftees))
+	for _, d := range draftees {
+		byID[d.ID] = d
+		if d.PlayerID > 0 {
+			byPlayerID[uint(d.PlayerID)] = d
+		}
+	}
+	return byID, byPlayerID
+}
+
+func lookupDrafteeForEvent(eventPlayerID uint, byID, byPlayerID map[uint]models.NFLDraftee) models.NFLDraftee {
+	if draftee, ok := byPlayerID[eventPlayerID]; ok {
+		return draftee
+	}
+	return byID[eventPlayerID]
+}
+
 func exportEventResultsCSV(w http.ResponseWriter, isCombine bool, filename string) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment;filename="+filename)
@@ -1330,10 +1349,7 @@ func exportEventResultsCSV(w http.ResponseWriter, isCombine bool, filename strin
 	}
 
 	draftees := GetAllNFLDraftees()
-	drafteeMap := make(map[uint]models.NFLDraftee)
-	for _, d := range draftees {
-		drafteeMap[d.ID] = d
-	}
+	drafteeByID, drafteeByPlayerID := buildDrafteeLookupMaps(draftees)
 
 	header := []string{
 		"PlayerID", "First Name", "Last Name", "Position", "College", "Event",
@@ -1349,7 +1365,7 @@ func exportEventResultsCSV(w http.ResponseWriter, isCombine bool, filename strin
 	}
 
 	for _, res := range results {
-		draftee := drafteeMap[res.PlayerID]
+		draftee := lookupDrafteeForEvent(res.PlayerID, drafteeByID, drafteeByPlayerID)
 		row := []string{
 			strconv.Itoa(int(res.PlayerID)),
 			draftee.FirstName,

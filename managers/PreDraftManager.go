@@ -14,6 +14,7 @@ import (
 	config "github.com/CalebRose/SimFBA/secrets"
 	"github.com/CalebRose/SimFBA/structs"
 	"github.com/CalebRose/SimFBA/util"
+	"gorm.io/gorm"
 )
 
 func RunPreDraftEvents() {
@@ -736,7 +737,6 @@ func GenerateTypicalListOfEvents() []models.PreDraftEvent {
 func RunCombine(playerIDs []uint) (int, []string, error) {
 	db := dbprovider.GetInstance().GetDB()
 	ts := GetTimestamp()
-	db.AutoMigrate(&models.EventResults{})
 
 	allDraftees := GetAllNFLDraftees()
 	drafteeByID := make(map[uint]models.NFLDraftee)
@@ -788,7 +788,7 @@ func RunCombine(playerIDs []uint) (int, []string, error) {
 func RunProDays() (int, error) {
 	db := dbprovider.GetInstance().GetDB()
 	ts := GetTimestamp()
-	db.AutoMigrate(&models.EventResults{}, &models.NFLDraftee{})
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 
 	teams := GetAllCollegeTeams()
 	allDraftees := GetAllNFLDraftees()
@@ -839,10 +839,9 @@ func RunProDays() (int, error) {
 			}
 		} else {
 			// No nominations: pick up to 5 random available graduates
-			rand.Seed(time.Now().UnixNano())
 			shuffled := make([]models.NFLDraftee, len(collegeDraftees))
 			copy(shuffled, collegeDraftees)
-			rand.Shuffle(len(shuffled), func(i, j int) {
+			rng.Shuffle(len(shuffled), func(i, j int) {
 				shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 			})
 			limit := 5
@@ -918,7 +917,6 @@ func RunProDays() (int, error) {
 // ToggleProDayNominations toggles the AllowProDayNominations flag on Timestamp.
 func ToggleProDayNominations() (bool, error) {
 	db := dbprovider.GetInstance().GetDB()
-	db.AutoMigrate(&structs.Timestamp{})
 	ts := GetTimestamp()
 	ts.AllowProDayNominations = !ts.AllowProDayNominations
 	err := db.Save(&ts).Error
@@ -928,30 +926,27 @@ func ToggleProDayNominations() (bool, error) {
 // GetProDayNominationsByTeam fetches graduating/declared draftees for a college team.
 func GetProDayNominationsByTeam(teamID string) ([]models.NFLDraftee, bool, error) {
 	db := dbprovider.GetInstance().GetDB()
-	db.AutoMigrate(&structs.Timestamp{}, &models.NFLDraftee{})
 	ts := GetTimestamp()
 	var draftees []models.NFLDraftee
 	if err := db.Where("college_id = ?", teamID).Find(&draftees).Error; err != nil {
 		return nil, ts.AllowProDayNominations, err
 	}
 
-	// Pre-progression fallback: if no draftees exist yet for this team, pull current seniors/graduates
-	if len(draftees) == 0 {
-		var players []structs.CollegePlayer
-		db.Where("team_id = ? AND (year >= 4 OR has_graduated = ?)", teamID, true).Find(&players)
-		if len(players) == 0 {
-			// fallback to year 3 (juniors) if team has no seniors
-			db.Where("team_id = ? AND year >= 3", teamID).Find(&players)
-		}
-		for _, cp := range players {
-			var d models.NFLDraftee
-			d.Map(cp)
-			d.GetLetterGrades()
-			draftees = append(draftees, d)
-		}
-	}
-
 	return draftees, ts.AllowProDayNominations, nil
+}
+
+// deduplicateUintIDs filters out zero IDs and preserves first-seen order without duplicates.
+func deduplicateUintIDs(ids []uint) []uint {
+	seen := make(map[uint]bool, len(ids))
+	result := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		result = append(result, id)
+	}
+	return result
 }
 
 // SubmitProDayNominations saves a team's nominated players (up to 5).
@@ -959,39 +954,44 @@ func SubmitProDayNominations(dto structs.ProDayNominationDTO) error {
 	if dto.TeamID == 0 {
 		return fmt.Errorf("team ID is required")
 	}
-	if len(dto.PlayerIDs) > 5 {
+	uniquePlayerIDs := deduplicateUintIDs(dto.PlayerIDs)
+	if len(uniquePlayerIDs) > 5 {
 		return fmt.Errorf("a team can nominate at most 5 players for Pro Days")
 	}
 	db := dbprovider.GetInstance().GetDB()
-	db.AutoMigrate(&structs.Timestamp{}, &models.NFLDraftee{})
 	ts := GetTimestamp()
 	if !ts.AllowProDayNominations {
 		return fmt.Errorf("pro day nominations are currently closed")
 	}
 
-	// Reset all draftees for this college
-	db.Model(&models.NFLDraftee{}).Where("college_id = ?", dto.TeamID).Update("is_nominated_for_pro_day", false)
-
-	// Set nominated players
-	if len(dto.PlayerIDs) > 0 {
-		var existingCount int64
-		db.Model(&models.NFLDraftee{}).Where("college_id = ? AND id IN (?)", dto.TeamID, dto.PlayerIDs).Count(&existingCount)
-		if existingCount > 0 {
-			if err := db.Model(&models.NFLDraftee{}).Where("college_id = ? AND id IN (?)", dto.TeamID, dto.PlayerIDs).Update("is_nominated_for_pro_day", true).Error; err != nil {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if len(uniquePlayerIDs) > 0 {
+			var existingCount int64
+			if err := tx.Model(&models.NFLDraftee{}).
+				Where("college_id = ? AND id IN ?", dto.TeamID, uniquePlayerIDs).
+				Count(&existingCount).Error; err != nil {
 				return err
 			}
-		} else {
-			// Pre-progression fallback: populate them into nfl_draftees so they persist as nominated
-			var collegePlayers []structs.CollegePlayer
-			db.Where("team_id = ? AND id IN (?)", dto.TeamID, dto.PlayerIDs).Find(&collegePlayers)
-			for _, cp := range collegePlayers {
-				var d models.NFLDraftee
-				d.Map(cp)
-				d.GetLetterGrades()
-				d.IsNominatedForProDay = true
-				db.Save(&d)
+			if existingCount != int64(len(uniquePlayerIDs)) {
+				return fmt.Errorf("one or more selected players are not eligible draftees for this team")
 			}
 		}
-	}
-	return nil
+
+		// Reset all draftees for this college
+		if err := tx.Model(&models.NFLDraftee{}).
+			Where("college_id = ?", dto.TeamID).
+			Update("is_nominated_for_pro_day", false).Error; err != nil {
+			return err
+		}
+
+		// Set nominated players
+		if len(uniquePlayerIDs) > 0 {
+			if err := tx.Model(&models.NFLDraftee{}).
+				Where("college_id = ? AND id IN ?", dto.TeamID, uniquePlayerIDs).
+				Update("is_nominated_for_pro_day", true).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

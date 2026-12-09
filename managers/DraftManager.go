@@ -11,6 +11,12 @@ import (
 	"github.com/CalebRose/SimFBA/repository"
 	"github.com/CalebRose/SimFBA/structs"
 	"github.com/CalebRose/SimFBA/util"
+	"gorm.io/gorm"
+)
+
+const (
+	PrivateWorkoutCostPerPlayer uint = 20
+	MaxPrivateWorkoutPlayers         = 5
 )
 
 func ToggleDraftTime() {
@@ -272,6 +278,81 @@ func RevealScoutingAttribute(dto models.RevealAttributeDTO) bool {
 	}
 	err = db.Save(&warRoom).Error
 	return err == nil
+}
+
+func validatePrivateWorkouts(teamID uint, warRoom models.NFLWarRoom, profiles []models.ScoutingProfile, requestedIDs []uint) (uint, error) {
+	if teamID == 0 {
+		return 0, fmt.Errorf("team ID is required")
+	}
+	if len(requestedIDs) == 0 {
+		return 0, fmt.Errorf("at least one scouting profile is required")
+	}
+	if len(requestedIDs) > MaxPrivateWorkoutPlayers {
+		return 0, fmt.Errorf("at most %d players can be selected per private workout batch", MaxPrivateWorkoutPlayers)
+	}
+	if warRoom.ID == 0 {
+		return 0, fmt.Errorf("war room not found for team %d", teamID)
+	}
+	if len(profiles) != len(requestedIDs) {
+		return 0, fmt.Errorf("one or more scouting profiles were not found on this team's board")
+	}
+	for _, p := range profiles {
+		if p.TeamID != teamID {
+			return 0, fmt.Errorf("scouting profile %d does not belong to team %d", p.ID, teamID)
+		}
+		if p.IsPrivateWorkoutCompleted() {
+			return 0, fmt.Errorf("scouting profile %d has already completed a private workout", p.ID)
+		}
+	}
+
+	totalCost := uint(len(profiles)) * PrivateWorkoutCostPerPlayer
+	if warRoom.SpentPoints >= warRoom.ScoutingPoints || warRoom.SpentPoints+totalCost > warRoom.ScoutingPoints {
+		return 0, fmt.Errorf("insufficient scouting points for private workouts")
+	}
+
+	return totalCost, nil
+}
+
+// RunPrivateWorkouts reveals all attributes and potential for up to 5 scouted prospects at 20 points each.
+func RunPrivateWorkouts(dto models.PrivateWorkoutDTO) error {
+	uniqueProfileIDs := deduplicateUintIDs(dto.ScoutProfileIDs)
+	if dto.TeamID == 0 {
+		return fmt.Errorf("team ID is required")
+	}
+	if len(uniqueProfileIDs) == 0 {
+		return fmt.Errorf("at least one scouting profile is required")
+	}
+	if len(uniqueProfileIDs) > MaxPrivateWorkoutPlayers {
+		return fmt.Errorf("at most %d players can be selected per private workout batch", MaxPrivateWorkoutPlayers)
+	}
+
+	db := dbprovider.GetInstance().GetDB()
+	return db.Transaction(func(tx *gorm.DB) error {
+		var warRoom models.NFLWarRoom
+		if err := tx.Where("team_id = ?", dto.TeamID).First(&warRoom).Error; err != nil {
+			return fmt.Errorf("war room not found for team %d", dto.TeamID)
+		}
+
+		var profiles []models.ScoutingProfile
+		if err := tx.Where("team_id = ? AND id IN ? AND removed_from_board = ?", dto.TeamID, uniqueProfileIDs, false).Find(&profiles).Error; err != nil {
+			return err
+		}
+
+		totalCost, err := validatePrivateWorkouts(dto.TeamID, warRoom, profiles, uniqueProfileIDs)
+		if err != nil {
+			return err
+		}
+
+		for i := range profiles {
+			profiles[i].CompletePrivateWorkout()
+			if err := tx.Save(&profiles[i]).Error; err != nil {
+				return err
+			}
+		}
+
+		warRoom.AddToSpentPoints(totalCost)
+		return tx.Save(&warRoom).Error
+	})
 }
 
 func ExportDraftedPlayers(picks []structs.NFLDraftPick) bool {

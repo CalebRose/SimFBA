@@ -7603,6 +7603,20 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs20(in *jlexer.Lexer, o
 			out.FocusPlays = string(in.String())
 		case "DoubleTeam":
 			out.DoubleTeam = int(in.Int())
+		case "Pace":
+			out.Pace = string(in.String())
+		case "AggressiveFourthDown":
+			out.AggressiveFourthDown = string(in.String())
+		case "AggressiveTwoPoint":
+			out.AggressiveTwoPoint = string(in.String())
+		case "PlayCalling3rdShort":
+			out.PlayCalling3rdShort = string(in.String())
+		case "PlayCalling3rdLong":
+			out.PlayCalling3rdLong = string(in.String())
+		case "PlayCalling4thShort":
+			out.PlayCalling4thShort = string(in.String())
+		case "PlayCalling4thLong":
+			out.PlayCalling4thLong = string(in.String())
 		case "DefFormation1":
 			out.DefFormation1 = string(in.String())
 		case "DefFormation1RunToPass":
@@ -7981,6 +7995,41 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAStructs20(out *jwriter.Writer
 		const prefix string = ",\"DoubleTeam\":"
 		out.RawString(prefix)
 		out.Int(int(in.DoubleTeam))
+	}
+	{
+		const prefix string = ",\"Pace\":"
+		out.RawString(prefix)
+		out.String(string(in.Pace))
+	}
+	{
+		const prefix string = ",\"AggressiveFourthDown\":"
+		out.RawString(prefix)
+		out.String(string(in.AggressiveFourthDown))
+	}
+	{
+		const prefix string = ",\"AggressiveTwoPoint\":"
+		out.RawString(prefix)
+		out.String(string(in.AggressiveTwoPoint))
+	}
+	{
+		const prefix string = ",\"PlayCalling3rdShort\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling3rdShort))
+	}
+	{
+		const prefix string = ",\"PlayCalling3rdLong\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling3rdLong))
+	}
+	{
+		const prefix string = ",\"PlayCalling4thShort\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling4thShort))
+	}
+	{
+		const prefix string = ",\"PlayCalling4thLong\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling4thLong))
 	}
 	{
 		const prefix string = ",\"DefFormation1\":"
@@ -11375,6 +11424,20 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs28(in *jlexer.Lexer, o
 			out.FocusPlays = string(in.String())
 		case "DoubleTeam":
 			out.DoubleTeam = int(in.Int())
+		case "Pace":
+			out.Pace = string(in.String())
+		case "AggressiveFourthDown":
+			out.AggressiveFourthDown = string(in.String())
+		case "AggressiveTwoPoint":
+			out.AggressiveTwoPoint = string(in.String())
+		case "PlayCalling3rdShort":
+			out.PlayCalling3rdShort = string(in.String())
+		case "PlayCalling3rdLong":
+			out.PlayCalling3rdLong = string(in.String())
+		case "PlayCalling4thShort":
+			out.PlayCalling4thShort = string(in.String())
+		case "PlayCalling4thLong":
+			out.PlayCalling4thLong = string(in.String())
 		case "DefFormation1":
 			out.DefFormation1 = string(in.String())
 		case "DefFormation1RunToPass":
@@ -11745,6 +11808,41 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAStructs28(out *jwriter.Writer
 		const prefix string = ",\"DoubleTeam\":"
 		out.RawString(prefix)
 		out.Int(int(in.DoubleTeam))
+	}
+	{
+		const prefix string = ",\"Pace\":"
+		out.RawString(prefix)
+		out.String(string(in.Pace))
+	}
+	{
+		const prefix string = ",\"AggressiveFourthDown\":"
+		out.RawString(prefix)
+		out.String(string(in.AggressiveFourthDown))
+	}
+	{
+		const prefix string = ",\"AggressiveTwoPoint\":"
+		out.RawString(prefix)
+		out.String(string(in.AggressiveTwoPoint))
+	}
+	{
+		const prefix string = ",\"PlayCalling3rdShort\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling3rdShort))
+	}
+	{
+		const prefix string = ",\"PlayCalling3rdLong\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling3rdLong))
+	}
+	{
+		const prefix string = ",\"PlayCalling4thShort\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling4thShort))
+	}
+	{
+		const prefix string = ",\"PlayCalling4thLong\":"
+		out.RawString(prefix)
+		out.String(string(in.PlayCalling4thLong))
 	}
 	{
 		const prefix string = ",\"DefFormation1\":"
@@ -26000,6 +26098,8 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAModels2(in *jlexer.Lexer, out
 			out.RemovedFromBoard = bool(in.Bool())
 		case "ShowCount":
 			out.ShowCount = uint(in.Uint())
+		case "PrivateWorkout":
+			out.PrivateWorkout = bool(in.Bool())
 		case "Draftee":
 			easyjson83226b63DecodeGithubComCalebRoseSimFBAModels(in, &out.Draftee)
 		case "ID":
@@ -26102,6 +26202,11 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAModels2(out *jwriter.Writer, 
 		const prefix string = ",\"ShowCount\":"
 		out.RawString(prefix)
 		out.Uint(uint(in.ShowCount))
+	}
+	{
+		const prefix string = ",\"PrivateWorkout\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.PrivateWorkout))
 	}
 	{
 		const prefix string = ",\"Draftee\":"
@@ -26412,6 +26517,8 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAModels(in *jlexer.Lexer, out 
 			out.BoomOrBust = bool(in.Bool())
 		case "BoomOrBustStatus":
 			out.BoomOrBustStatus = string(in.String())
+		case "IsNominatedForProDay":
+			out.IsNominatedForProDay = bool(in.Bool())
 		case "FirstName":
 			out.FirstName = string(in.String())
 		case "LastName":
@@ -26765,6 +26872,11 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAModels(out *jwriter.Writer, i
 		const prefix string = ",\"BoomOrBustStatus\":"
 		out.RawString(prefix)
 		out.String(string(in.BoomOrBustStatus))
+	}
+	{
+		const prefix string = ",\"IsNominatedForProDay\":"
+		out.RawString(prefix)
+		out.Bool(bool(in.IsNominatedForProDay))
 	}
 	{
 		const prefix string = ",\"FirstName\":"
