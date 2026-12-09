@@ -2893,13 +2893,13 @@ func DetermineIfDeclaring(player structs.CollegePlayer, avgSnaps int) bool {
 
 	// Dice Roll
 	odds := util.GenerateIntFromRange(1, 100) - snapMod
-	if ovr > 54 && odds <= 25 {
+	if ovr > 54 && odds <= 18 {
 		return true
-	} else if ovr > 56 && odds <= 35 {
+	} else if ovr > 56 && odds <= 28 {
 		return true
-	} else if ovr > 57 && odds <= 45 {
+	} else if ovr > 57 && odds <= 38 {
 		return true
-	} else if ovr > 58 && odds <= 55 {
+	} else if ovr > 58 && odds <= 48 {
 		return true
 	} else if ovr > 59 && odds <= 70 {
 		return true
