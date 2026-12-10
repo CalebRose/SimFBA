@@ -1,10 +1,30 @@
 package managers
 
 import (
+	"context"
+	"log"
+	"strconv"
+	"time"
+
 	"github.com/CalebRose/SimFBA/dbprovider"
+	"github.com/CalebRose/SimFBA/repository"
 	"github.com/CalebRose/SimFBA/structs"
 	"github.com/CalebRose/SimFBA/util"
 )
+
+// rewardNumberOnePick awards 40 to the staff of a team holding its own #1 overall pick.
+func rewardNumberOnePick(team structs.NFLTeam, seasonID uint) {
+	awards := professionalStaffAchievements(team, seasonID, 40, nil)
+	if len(awards) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	err := AwardPendingAchievements(ctx, awards, make(map[string]string))
+	cancel()
+	if err != nil {
+		log.Printf("achievement: number one pick team %d: %v", team.ID, err)
+	}
+}
 
 func UpdateDraftPicks() {
 	db := dbprovider.GetInstance().GetDB()
@@ -46,7 +66,11 @@ func UpdateDraftPicks() {
 			draftPick = pickMap[uint(draftPickID)]
 		}
 		draftPick.MapValuesToDraftPick(uint(draftPickID), uint(draftRound), uint(overallNumber), uint(teamID), team, draftValue, isCompensation, isVoid)
+		if draftRound == 1 && overallNumber == 1 && !draftPick.IsCompensation && !draftPick.IsVoid &&
+			draftPick.OriginalTeamID != 0 && draftPick.OriginalTeamID == draftPick.TeamID {
+			rewardNumberOnePick(GetNFLTeamByTeamID(strconv.Itoa(teamID)), draftPick.SeasonID)
+		}
 
-		db.Save(&draftPick)
+		repository.SaveNFLDraftPickRecord(draftPick, db)
 	}
 }

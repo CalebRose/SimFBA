@@ -145,7 +145,7 @@ func (p *Provider) InitDatabase() bool {
 	// db.AutoMigrate(&structs.NFLPlayerGameSnaps{})
 	// db.AutoMigrate(&structs.NFLPlayerSeasonSnaps{})
 	// db.AutoMigrate(&structs.NFLUser{})
-	// db.AutoMigrate(&structs.NFLTeam{})
+	db.AutoMigrate(&structs.NFLTeam{})
 	// db.AutoMigrate(&structs.NFLTeamStats{})
 	// db.AutoMigrate(&structs.NFLTeamSeasonStats{})
 	// db.AutoMigrate(&structs.NFLStandings{})

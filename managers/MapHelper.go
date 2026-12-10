@@ -620,3 +620,39 @@ func MakeNFLPlayByPlayMapByGameID(plays []structs.NFLPlayByPlay) map[uint][]stru
 	}
 	return playMap
 }
+
+func MakeCollegePlayerStatsMap(stats []structs.CollegePlayerStats) map[uint][]structs.CollegePlayerStats {
+	statMap := make(map[uint][]structs.CollegePlayerStats)
+
+	for _, s := range stats {
+		statMap[uint(s.CollegePlayerID)] = append(statMap[uint(s.CollegePlayerID)], s)
+	}
+	return statMap
+}
+
+func MakeCollegePlayerGameSnapsMap(snaps []structs.CollegePlayerGameSnaps) map[uint][]structs.CollegePlayerGameSnaps {
+	snapsMap := make(map[uint][]structs.CollegePlayerGameSnaps)
+
+	for _, s := range snaps {
+		snapsMap[s.PlayerID] = append(snapsMap[s.PlayerID], s)
+	}
+	return snapsMap
+}
+
+func MakeNFLPlayerStatsMap(stats []structs.NFLPlayerStats) map[uint][]structs.NFLPlayerStats {
+	statMap := make(map[uint][]structs.NFLPlayerStats)
+
+	for _, s := range stats {
+		statMap[uint(s.NFLPlayerID)] = append(statMap[uint(s.NFLPlayerID)], s)
+	}
+	return statMap
+}
+
+func MakeNFLPlayerGameSnapsMap(snaps []structs.NFLPlayerGameSnaps) map[uint][]structs.NFLPlayerGameSnaps {
+	snapsMap := make(map[uint][]structs.NFLPlayerGameSnaps)
+
+	for _, s := range snaps {
+		snapsMap[uint(s.PlayerID)] = append(snapsMap[uint(s.PlayerID)], s)
+	}
+	return snapsMap
+}

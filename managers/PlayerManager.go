@@ -1,10 +1,12 @@
 package managers
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"sort"
 	"strconv"
+	time "time"
 
 	"github.com/CalebRose/SimFBA/dbprovider"
 	"github.com/CalebRose/SimFBA/models"
@@ -1069,6 +1071,12 @@ func CutCFBPlayer(playerId string) {
 	repository.SaveCFBPlayer(player, db)
 }
 
+func qualifiesForExpensiveCut(player structs.NFLPlayer, contract structs.NFLContract, isWaiver bool) bool {
+	return !isWaiver && player.ID != 0 && player.TeamID != 0 && contract.ID != 0 &&
+		contract.IsActive && !contract.IsCut && uint(contract.NFLPlayerID) == player.ID &&
+		contract.TeamID == uint(player.TeamID)
+}
+
 func CutNFLPlayer(playerId string) {
 	db := dbprovider.GetInstance().GetDB()
 
@@ -1077,7 +1085,8 @@ func CutNFLPlayer(playerId string) {
 	capsheet := GetCapsheetByTeamID(strconv.Itoa(int(player.TeamID)))
 	ts := GetTimestamp()
 
-	if player.Experience < 4 && !ts.IsNFLOffSeason && !player.IsPracticeSquad {
+	isWaiver := player.Experience < 4 && !ts.IsOffSeason && !player.IsPracticeSquad
+	if isWaiver {
 		player.WaivePlayer()
 	} else {
 		player.ToggleIsFreeAgent()
@@ -1088,6 +1097,26 @@ func CutNFLPlayer(playerId string) {
 	repository.SaveNFLContract(contract, db)
 	repository.SaveNFLPlayerRecord(player, db)
 	repository.SaveNFLCapsheet(capsheet, db)
+
+	if qualifiesForExpensiveCut(player, contract, isWaiver) {
+		var team structs.NFLTeam
+		if err := db.First(&team, uint(player.TeamID)).Error; err != nil {
+			log.Printf("achievement: cut player %d team %d: %v", player.ID, player.TeamID, err)
+			return
+		}
+
+		var awards []PendingAchievement
+		for _, id := range expensiveCutAchievementIDs(remainingContractValue(contract)) {
+			awards = append(awards, professionalStaffAchievements(team, uint(ts.NFLSeasonID), id, nil)...)
+		}
+		if len(awards) > 0 {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := AwardPendingAchievements(ctx, awards, make(map[string]string)); err != nil {
+				log.Printf("achievement: cut player %d team %d: %v", player.ID, team.ID, err)
+			}
+		}
+	}
 }
 
 func PlaceNFLPlayerOnPracticeSquad(playerId string) {

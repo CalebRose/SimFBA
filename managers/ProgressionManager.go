@@ -85,21 +85,22 @@ func CFBProgressionMain() {
 					}
 
 					// Generate Tier
-					if diceRoll == 1 {
+					switch diceRoll {
+					case 1:
 						boomBustStatus = "Bust"
 						enableBoomBust = true
 						// Bust
 
 						draftee.AssignBoomBustStatus(boomBustStatus)
 
-					} else if diceRoll == 20 {
+					case 20:
 						enableBoomBust = true
 						// Boom
 
 						boomBustStatus = "Boom"
 						isBoom = true
 						draftee.AssignBoomBustStatus(boomBustStatus)
-					} else {
+					default:
 						tier = 0
 					}
 					if enableBoomBust {
@@ -134,6 +135,8 @@ func CFBProgressionMain() {
 		}
 
 		if !team.RecruitsAdded {
+			rewardRecruitingAchievements(team, ts.CollegeSeasonID, croots)
+
 			for _, croot := range croots {
 				// Convert to College Player Record
 				cp := structs.CollegePlayer{}

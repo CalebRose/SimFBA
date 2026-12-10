@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CalebRose/SimFBA/dbprovider"
+	fb "github.com/CalebRose/SimFBA/firebase"
 	fbsvc "github.com/CalebRose/SimFBA/firebase"
 	firebase "github.com/CalebRose/SimFBA/firebase"
 	"github.com/CalebRose/SimFBA/repository"
@@ -34,6 +35,7 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 	db := dbprovider.GetInstance().GetDB()
 	fmt.Println(time.Now().UnixNano())
 	//GetCurrentWeek
+	ctx := context.Background()
 
 	if !timestamp.IsRecruitingLocked {
 		timestamp.ToggleLockRecruiting()
@@ -52,11 +54,12 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 	recruitModifiers := GetRecruitingModifiers()
 
 	teamRecruitingProfiles := GetRecruitingProfileForRecruitSync()
-
-	teamMap := make(map[string]*structs.RecruitingTeamProfile)
+	teamMap := GetCollegeTeamMap()
+	pendingAwards := []PendingAchievement{}
+	recruitingTeamProfileMap := make(map[string]*structs.RecruitingTeamProfile)
 
 	for i := range teamRecruitingProfiles {
-		teamMap[strconv.Itoa(int(teamRecruitingProfiles[i].ID))] = &teamRecruitingProfiles[i]
+		recruitingTeamProfileMap[strconv.Itoa(int(teamRecruitingProfiles[i].ID))] = &teamRecruitingProfiles[i]
 	}
 
 	var recruitProfiles []structs.RecruitPlayerProfile
@@ -124,7 +127,7 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 
 			var modifier float32 = (recruitProfiles)[i].PreferenceModifier
 
-			teamProfile := teamMap[strconv.Itoa(int(recruitProfiles[i].ProfileID))]
+			teamProfile := recruitingTeamProfileMap[strconv.Itoa(int(recruitProfiles[i].ProfileID))]
 
 			curr = float64((recruitProfiles)[i].CurrentWeeksPoints) * float64(modifier)
 			if !teamProfile.IsFBS {
@@ -166,7 +169,7 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 			if (recruitProfiles)[i].RemovedFromBoard || (recruitProfiles)[i].IsLocked {
 				continue
 			}
-			recruitTeamProfile := teamMap[strconv.Itoa(recruitProfiles[i].ProfileID)]
+			recruitTeamProfile := recruitingTeamProfileMap[strconv.Itoa(recruitProfiles[i].ProfileID)]
 			if recruitTeamProfile.TotalCommitments >= recruitTeamProfile.RecruitClassSize || (recruitProfiles[i].RemovedFromBoard && recruitProfiles[i].ScholarshipRevoked) {
 				continue
 			}
@@ -213,7 +216,8 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 				}
 
 				if winningTeamID > 0 && len(recruitProfilesWithScholarship) > 0 {
-					recruitTeamProfile := teamMap[strconv.Itoa(winningTeamID)]
+					recruitTeamProfile := recruitingTeamProfileMap[strconv.Itoa(winningTeamID)]
+					team := teamMap[uint(winningTeamID)]
 					if recruitTeamProfile.TotalCommitments < recruitTeamProfile.RecruitClassSize {
 						recruitTeamProfile.IncreaseCommitCount()
 						if len(recruitProfilesWithScholarship) > 1 {
@@ -240,13 +244,65 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 						repository.SaveRecruitingTeamProfile(*recruitTeamProfile, db)
 						fmt.Println("Saved " + recruitTeamProfile.TeamAbbreviation + " profile.")
 
+						// Firebase: notify the coach of the winning team
+						if recruitTeamProfile.IsUserTeam && recruitTeamProfile.Recruiter != "" {
+							uids := fbsvc.ResolveUIDsByUsernames(ctx, []string{recruitTeamProfile.Recruiter})
+							if len(uids) > 0 {
+								eventKey := fbsvc.BuildSourceEventKey("recruit_signed", "cfb", strconv.Itoa(int(recruit.ID)))
+								_ = fbsvc.NotifyRecruitSigned(ctx, fbsvc.RecruitSignedNotificationInput{
+									League:         "cfb",
+									Domain:         fbsvc.DomainCFB,
+									TeamID:         uint(winningTeamID),
+									TeamName:       team.TeamName,
+									RecruitID:      recruit.ID,
+									RecruitName:    recruit.FirstName + " " + recruit.LastName,
+									RecipientUIDs:  uids,
+									SourceEventKey: eventKey,
+								})
+							}
+							if recruit.Stars == 5 {
+								pAchievement := PendingAchievement{
+									username: recruitTeamProfile.Recruiter,
+									award: fb.AchievementAward{
+										AchievementTypeID: 115,
+										TeamID:            int64(recruitTeamProfile.TeamID),
+										SeasonID:          int64(timestamp.CollegeSeasonID),
+									},
+								}
+								pendingAwards = append(pendingAwards, pAchievement)
+							}
+							if recruit.State == "GM" {
+								pAchievement := PendingAchievement{
+									username: recruitTeamProfile.Recruiter,
+									award: fb.AchievementAward{
+										AchievementTypeID: 179,
+										TeamID:            int64(recruitTeamProfile.TeamID),
+										SeasonID:          int64(timestamp.CollegeSeasonID),
+									},
+								}
+								pendingAwards = append(pendingAwards, pAchievement)
+							}
+							if recruit.State == "AK" {
+								pAchievement := PendingAchievement{
+									username: recruitTeamProfile.Recruiter,
+									award: fb.AchievementAward{
+										AchievementTypeID: 195,
+										TeamID:            int64(recruitTeamProfile.TeamID),
+										SeasonID:          int64(timestamp.CollegeSeasonID),
+									},
+								}
+								pendingAwards = append(pendingAwards, pAchievement)
+							}
+
+						}
+
 						for i := range recruitProfiles {
 							if recruitProfiles[i].ProfileID == winningTeamID {
 								recruitProfiles[i].SignPlayer()
 							} else {
 								recruitProfiles[i].LockPlayer()
 								if recruitProfiles[i].Scholarship {
-									tp := teamMap[strconv.Itoa(recruitProfiles[i].ProfileID)]
+									tp := recruitingTeamProfileMap[strconv.Itoa(recruitProfiles[i].ProfileID)]
 									tp.ReallocateScholarship()
 									if recruitProfiles[i].TotalPoints > 0 {
 										tp.AddBattleLost()

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/CalebRose/SimFBA/dbprovider"
+	fb "github.com/CalebRose/SimFBA/firebase"
 	"github.com/CalebRose/SimFBA/models"
 	"github.com/CalebRose/SimFBA/repository"
 	"github.com/CalebRose/SimFBA/structs"
@@ -281,6 +282,22 @@ func ExportDraftedPlayers(picks []structs.NFLDraftPick) bool {
 	newNFLPlayerRecords := []structs.NFLPlayer{}
 	newNFLContractRecords := []structs.NFLContract{}
 	nflPlayerMap := GetAllNFLPlayersMap()
+	collegeStandings := repository.FindAllCollegeStandingsRecords(repository.StandingsQuery{SeasonID: strconv.Itoa(int(ts.CollegeSeasonID) - 1)})
+	collegeStandingsMap := MakeCollegeStandingsMapByTeamID(collegeStandings)
+	draftPicks := GetAllCurrentSeasonDraftPicks()
+	draftPickMap := MakeDraftPickMapByID(draftPicks)
+	var achievements []PendingAchievement
+	collectAchievement := func(pick structs.NFLDraftPick, draftee models.NFLDraftee) {
+		if pick.SeasonID != uint(ts.NFLSeasonID) {
+			return
+		}
+		awards, err := draftDevelopmentAchievements(pick, draftee, collegeStandingsMap)
+		if err != nil {
+			log.Printf("achievement: draft pick %d: %v", pick.ID, err)
+		} else {
+			achievements = append(achievements, awards...)
+		}
+	}
 	for _, pick := range picks {
 		if pick.IsVoid {
 			continue
@@ -316,6 +333,7 @@ func ExportDraftedPlayers(picks []structs.NFLDraftPick) bool {
 		NFLPlayer.SetID(pick.DrafteeID)
 		playerReference := nflPlayerMap[NFLPlayer.ID]
 		if playerReference.ID > 0 {
+
 			continue
 		}
 		year1Salary := util.GetDrafteeSalary(pick.OverallPickNumber, 1, pick.DraftRound, true)
@@ -349,6 +367,11 @@ func ExportDraftedPlayers(picks []structs.NFLDraftPick) bool {
 		newNFLContractRecords = append(newNFLContractRecords, contract)
 		newNFLPlayerRecords = append(newNFLPlayerRecords, NFLPlayer)
 		db.Save(&draftee)
+
+		draftPick := draftPickMap[pick.ID]
+		draftPick.DrafteeID = pick.DrafteeID
+		repository.SaveNFLDraftPickRecord(draftPick, db)
+		collectAchievement(draftPick, draftee)
 	}
 
 	draftablePlayers := GetAllNFLDraftees()
@@ -420,4 +443,30 @@ func BoomOrBust() {
 		}
 		db.Save(&player)
 	}
+}
+
+func draftDevelopmentAchievements(pick structs.NFLDraftPick,
+	draftee models.NFLDraftee, standings map[uint]structs.CollegeStandings) ([]PendingAchievement, error) {
+	if pick.IsVoid || pick.DraftRound != 1 || pick.DrafteeID == 0 {
+		return nil, nil
+	}
+	var teamID uint
+	if draftee.ID == pick.DrafteeID {
+		teamID = draftee.CollegeID
+	}
+	standing, found := standings[teamID]
+	if teamID == 0 || !found || uint(standing.TeamID) != teamID {
+		return nil, nil
+	}
+	username := humanAchievementUsername(standing.Coach)
+	if username == "" {
+		return nil, nil
+	}
+	if standing.SeasonID == 0 || standing.Season == 0 {
+		return nil, fmt.Errorf("college team %d has incomplete season data", teamID)
+	}
+	return []PendingAchievement{{username: username, award: fb.AchievementAward{
+		AchievementTypeID: 34, TeamID: int64(teamID), SeasonID: int64(standing.SeasonID),
+		Replacements: map[string]string{"Season": strconv.FormatUint(uint64(standing.Season), 10)},
+	}}}, nil
 }

@@ -49,3 +49,12 @@ func GetTimeslot(state string, conferenceID uint) string {
 	}
 	return "Thursday Night"
 }
+
+func Contains(slice []uint, item uint) bool {
+	for _, v := range slice {
+		if v == item {
+			return true
+		}
+	}
+	return false
+}

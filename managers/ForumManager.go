@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	fbsvc "github.com/CalebRose/SimFBA/firebase"
+	firebase "github.com/CalebRose/SimFBA/firebase"
 	"github.com/CalebRose/SimFBA/structs"
 )
 
@@ -1256,10 +1257,23 @@ func buildNFLJobApplicationParagraphs(request structs.NFLRequest, teamName strin
 	return paragraphs
 }
 
+func RewardAchievement(ctx context.Context, username string, achievementTypeID int64) error {
+	uid, err := firebase.ResolveAchievementRecipient(ctx, username)
+	if err != nil {
+		return err
+	}
+	return firebase.AwardAchievement(ctx, firebase.AchievementAward{
+		UserID: uid, AchievementTypeID: achievementTypeID,
+	})
+}
+
 // CreateCustomCrootForumThread posts a "Meet the Croots" thread to the SimCHL media forum.
 func CreateCustomCrootForumThread(recruitID uint, dto structs.CustomRecruitDTO) {
 	ctx := context.Background()
 
+	if err := RewardAchievement(ctx, dto.CustomCrootFor, 93); err != nil {
+		log.Printf("ForumManager: failed to award custom recruit achievement: %v", err)
+	}
 	// Only the US, Canada, Sweden and Russia have states/provinces/regions.
 	locationParts := make([]string, 0, 3)
 	for _, part := range []string{dto.City, dto.State, dto.Country} {
