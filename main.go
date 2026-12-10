@@ -261,6 +261,8 @@ func handleRequests() http.Handler {
 	apiRouter.HandleFunc("/history/college", controller.GetCollegeHistoryProfile).Methods("GET")
 
 	// Import Controls
+	apiRouter.HandleFunc("/admin/backfill/achievements", controller.BackfillAchievements).Methods("GET")
+
 	// apiRouter.HandleFunc("/admin/import/fcs/gameplans", controller.GenerateNewGameplans).Methods("GET")
 	// apiRouter.HandleFunc("/admin/import/recruit/ai", controller.ImportRecruitAICSV).Methods("GET")
 	// apiRouter.HandleFunc("/admin/import/nfl/draft", controller.Import2023DraftedPlayers).Methods("GET")

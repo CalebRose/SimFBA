@@ -70,6 +70,9 @@ unimplemented, as do the live integrations and NFL backfill for these candidates
 (see Implementation status).
 Backfill availability is conditional on historical data and recipient
 resolution, not a guarantee that all seasons have complete records.
+The backfill endpoint returns HTTP 204 when processing completes without
+reported errors, or HTTP 500 when it fails or completes partially. Check the
+server log for details; some awards may already have been written on failure.
 
 ### Implementation status
 
