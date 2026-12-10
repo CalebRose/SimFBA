@@ -26,6 +26,9 @@ type PendingAchievement struct {
 	award    fb.AchievementAward
 }
 
+// achievementBatchTimeout bounds large historical batches, which write sequentially.
+const achievementBatchTimeout = 15 * time.Minute
+
 func humanAchievementUsername(username string) string {
 	username = strings.TrimSpace(username)
 	if strings.EqualFold(username, "ai") {
@@ -37,12 +40,17 @@ func humanAchievementUsername(username string) string {
 func AwardPendingAchievements(ctx context.Context, awards []PendingAchievement, uids map[string]string) error {
 	var ready []fb.AchievementAward
 	var errs []error
+	missing := make(map[string]bool)
 	for _, pending := range awards {
+		if missing[pending.username] {
+			continue
+		}
 		uid, found := uids[pending.username]
 		if !found {
 			var err error
 			uid, err = fb.ResolveAchievementRecipient(ctx, pending.username)
 			if err != nil {
+				missing[pending.username] = true
 				errs = append(errs, err)
 				continue
 			}
@@ -108,12 +116,13 @@ var collegeHomeWinAchievements = map[int]int64{
 	78: 153, 84: 154, 67: 155, 157: 156, 158: 157,
 	32: 160, 82: 161, 144: 162, 101: 163, 1: 164,
 	39: 165, 15: 166, 128: 167, 71: 168, 115: 172,
-	12: 173, 98: 174,
+	12: 173, 98: 174, 108: 315, 9: 273, 65: 274,
 }
 
 var nflHomeWinAchievements = map[int]int64{
 	13: 180, 20: 181, 23: 182, 14: 183, 19: 184, 2: 185,
 	8: 186, 15: 187, 30: 188, 32: 189, 31: 190, 21: 191, 17: 192,
+	7: 271, 22: 272,
 }
 
 func addGameAchievement(awards *[]PendingAchievement, username string, teamID, seasonID int, typeID int64, replacements map[string]string) {
@@ -475,8 +484,21 @@ var collegeSweepAchievements = []struct {
 	typeID    int64
 	opponents []int
 }{
-	{158, []int{13, 128, 91}}, // Boise State, Western Michigan, SMU
-	{159, []int{12, 18, 111}}, // Baylor, California, UCLA
+	{158, []int{13, 128, 91}},      // Boise State, Western Michigan, SMU
+	{159, []int{12, 18, 111}},      // Baylor, California, UCLA
+	{302, []int{125, 17, 39}},      // Wazzu, BYU, Houston
+	{303, []int{5, 45, 47}},        // Arizona, Kansas State, Kentucky
+	{304, []int{10, 53, 64}},       // Auburn, LSU, Missouri
+	{305, []int{34, 33, 51, 63}},   // Georgia, Mississippi State, Louisiana Tech, Fresno State
+	{306, []int{128, 19, 28}},      // WMU, EMU, CMU
+	{307, []int{5, 6, 118, 24}},    // Arizona, Utah, Arizona State, Colorado
+	{308, []int{5, 69, 118, 24}},   // Arizona, Utah, Arizona State, Colorado
+	{309, []int{115, 111, 96, 18}}, // USC, UCLA, Stanford, California
+	{310, []int{82, 83, 124, 125}}, // Oregon, Oregon State, Washington, Washington State
+	{311, []int{57, 30, 32}},       // Miami, Florida State, Florida
+	{312, []int{66, 71, 26, 123}},  // UNC, NC State, Duke, Wake Forest
+	{313, []int{142, 144, 145}},    // North Dakota, South Dakota, South Dakota State
+	{314, []int{49, 50, 51}},       // Louisiana, Louisiana Tech, UL Monroe
 }
 
 // collegeSweepAchievementAwards awards a coach who beat every listed opponent with one team in one season.
@@ -575,7 +597,7 @@ func awardCompletedCollegeSeasonAchievements(standings []structs.CollegeStanding
 	if len(awards) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), achievementBatchTimeout)
 	defer cancel()
 	return AwardPendingAchievements(ctx, awards, make(map[string]string))
 }
@@ -1469,7 +1491,7 @@ func BackfillAchievements() error {
 		if len(awards) == 0 {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), achievementBatchTimeout)
 		err = AwardPendingAchievements(ctx, awards, uids)
 		cancel()
 		if err != nil {
@@ -1483,7 +1505,7 @@ func BackfillAchievements() error {
 		errs = append(errs, fmt.Errorf("college season usage achievements: %w", err))
 	}
 	if len(usageAwards) > 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), achievementBatchTimeout)
 		err = AwardPendingAchievements(ctx, usageAwards, uids)
 		cancel()
 		if err != nil {
@@ -1492,7 +1514,7 @@ func BackfillAchievements() error {
 	}
 
 	awardBatch := func(awards []PendingAchievement) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), achievementBatchTimeout)
 		defer cancel()
 		return AwardPendingAchievements(ctx, awards, uids)
 	}
@@ -1640,7 +1662,7 @@ func HandlePostSeasonAchievements(ts structs.Timestamp) error {
 	var errs []error
 	award := func(label string, awards []PendingAchievement, err error) {
 		if err == nil && len(awards) > 0 {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), achievementBatchTimeout)
 			err = AwardPendingAchievements(ctx, awards, uids)
 			cancel()
 		}

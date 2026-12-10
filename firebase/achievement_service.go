@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -113,24 +114,34 @@ func awardAchievements(ctx context.Context, client *firestore.Client, awards []A
 		return err
 	}
 	prepared := make([]Achievement, 0, len(awards))
+	var errs []error
 	now := time.Now().UTC()
 	for _, award := range awards {
 		achievement, err := prepareAchievement(award, types, now)
 		if err != nil {
-			return err
+			errs = append(errs, err)
+			continue
 		}
 		prepared = append(prepared, achievement)
 	}
+	// A failed award must not block the others; retries are idempotent.
 	for _, achievement := range prepared {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
 		ref := client.Collection("users").Doc(achievement.UserID).Collection("achievements").Doc(achievement.ID)
-		if _, err := ref.Create(ctx, achievement); err != nil && status.Code(err) != codes.AlreadyExists {
-			return fmt.Errorf("award achievement %d to %q: %w", achievement.AchievementTypeID, achievement.UserID, err)
+		if _, err := ref.Create(ctx, achievement); err != nil {
+			if status.Code(err) != codes.AlreadyExists {
+				errs = append(errs, fmt.Errorf("award achievement %d to %q: %w", achievement.AchievementTypeID, achievement.UserID, err))
+			}
+			continue
 		}
 		if err := notifyAchievementEarned(ctx, client, achievement); err != nil {
-			return fmt.Errorf("notify user %q of achievement %d: %w", achievement.UserID, achievement.AchievementTypeID, err)
+			errs = append(errs, fmt.Errorf("notify user %q of achievement %d: %w", achievement.UserID, achievement.AchievementTypeID, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func notifyAchievementEarned(ctx context.Context, client *firestore.Client, achievement Achievement) error {

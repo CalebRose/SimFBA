@@ -569,19 +569,19 @@ func handleCron() *cron.Cron {
 		// Run the Games
 		c.AddFunc("0 23 * * 3", controller.RunTheGamesViaCron)
 		// Reveal Timeslot Results
-		c.AddFunc("0 17 * * 4", controller.ShowCFBThursdayViaCron) // Thurs Night
-		c.AddFunc("0 16 * * 4", controller.ShowNFLThursdayViaCron) // Thurs NFL
-		c.AddFunc("0 17 * * 5", controller.ShowCFBFridayViaCron)   // Fri Night
-		c.AddFunc("0 11 * * 6", controller.ShowCFBSatMornViaCron)  // Sat. Morning
-		c.AddFunc("0 13 * * 6", controller.ShowCFBSatAftViaCron)   // Sat. Afternoon
-		c.AddFunc("0 15 * * 6", controller.ShowCFBSatEveViaCron)   // Sat. Evening
-		c.AddFunc("0 17 * * 6", controller.ShowCFBSatNitViaCron)   // Sat. Night
-		c.AddFunc("0 11 * * 0", controller.ShowNFLSunNoonViaCron)  // Sun Noon
-		c.AddFunc("0 13 * * 0", controller.ShowNFLSunAftViaCron)   // Sun Aft
-		c.AddFunc("0 15 * * 0", controller.ShowNFLSunNitViaCron)   // Sun Nit
-		c.AddFunc("0 12 * * 1", controller.ShowNFLMonNitViaCron)   // Mon Nit
+		c.AddFunc("0 20 * * 4", controller.ShowCFBThursdayViaCron) // Thurs Night
+		c.AddFunc("0 19 * * 4", controller.ShowNFLThursdayViaCron) // Thurs NFL
+		c.AddFunc("0 20 * * 5", controller.ShowCFBFridayViaCron)   // Fri Night
+		c.AddFunc("0 14 * * 6", controller.ShowCFBSatMornViaCron)  // Sat. Morning
+		c.AddFunc("0 16 * * 6", controller.ShowCFBSatAftViaCron)   // Sat. Afternoon
+		c.AddFunc("0 18 * * 6", controller.ShowCFBSatEveViaCron)   // Sat. Evening
+		c.AddFunc("0 20 * * 6", controller.ShowCFBSatNitViaCron)   // Sat. Night
+		c.AddFunc("0 14 * * 0", controller.ShowNFLSunNoonViaCron)  // Sun Noon
+		c.AddFunc("0 16 * * 0", controller.ShowNFLSunAftViaCron)   // Sun Aft
+		c.AddFunc("0 18 * * 0", controller.ShowNFLSunNitViaCron)   // Sun Nit
+		c.AddFunc("0 15 * * 1", controller.ShowNFLMonNitViaCron)   // Mon Nit
 		// Sync Week
-		c.AddFunc("0 13 * * 1", controller.SyncToNextWeekViaCron)
+		c.AddFunc("0 16 * * 1", controller.SyncToNextWeekViaCron)
 		c.AddFunc("0 21 * * 1", controller.SyncPhaseTuesdayViaCron)
 		c.AddFunc("0 21 * * 2", controller.SyncPhaseWednesdayViaCron)
 		c.AddFunc("0 21 * * 3", controller.SyncPhaseThursdayViaCron)

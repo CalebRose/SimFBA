@@ -351,6 +351,9 @@ func SyncRecruiting(timestamp structs.Timestamp) {
 		}
 	}
 
+	// Bulk Create Pending Awards
+	//
+
 	updateTeamRankings(teamRecruitingProfiles, recruitProfilePointsMap, db)
 
 	if timestamp.IsRecruitingLocked {
