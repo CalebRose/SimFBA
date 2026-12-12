@@ -43,15 +43,15 @@ func CFBProgressionMain() {
 				// Get Average Snaps
 				avgSnaps := getAverageSnaps(stats)
 
-				// Progress player attributes, overall, and age before evaluating declaration
+				// Run Function to Determine if Player is Declaring Early (pre-progression)
+				willDeclare := DetermineIfDeclaring(player, avgSnaps)
+
+				// Progress the Player
 				if player.PrimeAge == 0 {
 					pa := util.GetPrimeAge(player.Position, player.Archetype)
 					player.AssignPrimeAge(uint(pa))
 				}
-				player = ProgressCollegePlayerAttributes(player, SeasonID, stats, snaps)
-
-				// Run Function to Determine if Player is Declaring Early using post-progression Overall and just-finished Year/Redshirt
-				willDeclare := DetermineIfDeclaring(player, avgSnaps)
+				player = ProgressCollegePlayer(player, SeasonID, stats, snaps)
 
 				if willDeclare {
 					player.GraduatePlayer()
@@ -113,7 +113,7 @@ func CFBProgressionMain() {
 					repository.CreateHistoricCFBPlayerRecord(hcp, db)
 
 					message := player.Position + " " + player.FirstName + " " + player.LastName + " has graduated from " + player.TeamAbbr + "!"
-					if (player.Year < 5 && player.IsRedshirt) || (player.Year < 4 && !player.IsRedshirt) {
+					if (player.Year < 6 && player.IsRedshirt) || (player.Year < 5 && !player.IsRedshirt) {
 						message = "Breaking News! " + player.Position + " " + player.FirstName + " " + player.LastName + " is declaring early from " + player.TeamAbbr + ", and will be eligible for the SimNFL Draft!"
 					}
 
@@ -125,11 +125,6 @@ func CFBProgressionMain() {
 					// GraduatedCollegePlayer will be a copy of the collegeplayers table, but only for historical players
 					repository.DeleteCollegePlayerRecord(player, db)
 					continue
-				}
-				// Returning player: advance class year and finalize redshirt status
-				player.Year++
-				if player.IsRedshirting {
-					player.SetRedshirtStatus()
 				}
 				fmt.Println("Saved " + player.FirstName + " " + player.LastName + "'s record")
 				repository.SaveCollegePlayerRecord(player, db)
