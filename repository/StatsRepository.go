@@ -68,6 +68,57 @@ func FindProPlayerSeasonStatsRecords(clauses StatsQuery) []structs.NFLPlayerSeas
 	return playerStats
 }
 
+func FindCollegePlayerGameSnapsRecords(SeasonID, WeekID, GameType, GameID string) []structs.CollegePlayerGameSnaps {
+	db := dbprovider.GetInstance().GetDB()
+
+	var playerStats []structs.CollegePlayerGameSnaps
+
+	query := db.Model(&playerStats)
+	if len(SeasonID) > 0 {
+		query = query.Where("season_id = ?", SeasonID)
+	}
+
+	if len(WeekID) > 0 {
+		query = query.Where("week_id = ?", WeekID)
+	}
+
+	// Snap rows have no game_type column; GameType is accepted for symmetry and ignored.
+	if len(GameID) > 0 {
+		query = query.Where("game_id = ?", GameID)
+	}
+
+	if err := query.Order("id").Find(&playerStats).Error; err != nil {
+		log.Println("Error finding college player game snaps records:", err)
+	}
+
+	return playerStats
+}
+
+func FindNFLPlayerGameSnapsRecords(SeasonID, WeekID, GameType, GameID string) []structs.NFLPlayerGameSnaps {
+	db := dbprovider.GetInstance().GetDB()
+
+	var playerStats []structs.NFLPlayerGameSnaps
+
+	query := db.Model(&playerStats)
+	if len(SeasonID) > 0 {
+		query = query.Where("season_id = ?", SeasonID)
+	}
+
+	if len(WeekID) > 0 {
+		query = query.Where("week_id = ?", WeekID)
+	}
+
+	if len(GameID) > 0 {
+		query = query.Where("game_id = ?", GameID)
+	}
+
+	if err := query.Order("id").Find(&playerStats).Error; err != nil {
+		log.Println("Error finding NFL player game snaps records:", err)
+	}
+
+	return playerStats
+}
+
 func FindCollegePlayerGameStatsRecords(SeasonID, WeekID, GameType, GameID string) []structs.CollegePlayerStats {
 	db := dbprovider.GetInstance().GetDB()
 

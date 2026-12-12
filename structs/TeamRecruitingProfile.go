@@ -46,6 +46,11 @@ type RecruitingTeamProfile struct {
 	OffensiveScheme           string
 	DefensiveScheme           string
 	Recruiter                 string // Username
+	Y1Rank                    uint16
+	Y2Rank                    uint16
+	Y3Rank                    uint16
+	Y4Rank                    uint16
+	Y5Rank                    uint16
 	TeamAffinities
 	TeamProfileAffinities
 	Recruits   []RecruitPlayerProfile `gorm:"foreignKey:ProfileID"`
@@ -53,6 +58,14 @@ type RecruitingTeamProfile struct {
 }
 
 type SaveProfile interface{}
+
+func (r *RecruitingTeamProfile) AssignHistoricRank(rank int) {
+	r.Y5Rank = r.Y4Rank
+	r.Y4Rank = r.Y3Rank
+	r.Y3Rank = r.Y2Rank
+	r.Y2Rank = r.Y1Rank
+	r.Y1Rank = uint16(rank)
+}
 
 func (r *RecruitingTeamProfile) AssignRES(res float64) {
 	r.RecruitingEfficiencyScore = res
@@ -154,6 +167,14 @@ func (r *RecruitingTeamProfile) DeactivateAI() {
 
 func (r *RecruitingTeamProfile) ToggleAIBehavior() {
 	r.IsAI = !r.IsAI
+}
+
+func (r *RecruitingTeamProfile) ResetScores() {
+	r.CompositeScore = 0
+	r.ESPNScore = 0
+	r.Rank247Score = 0
+	r.RivalsScore = 0
+	r.TotalCommitments = 0
 }
 
 func (r *RecruitingTeamProfile) UpdateAIBehavior(isAi, autoOffer bool, starMax, starMin, min, max int, offScheme, defScheme string) {

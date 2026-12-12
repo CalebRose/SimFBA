@@ -253,3 +253,13 @@ func MakeGameResultsPlayerListFromNFL(stats []structs.NFLPlayerStats, players []
 
 	return matchRows
 }
+
+func MakeFullCollegePlayerList(collegePlayers []structs.CollegePlayer, historicCollegePlayers []structs.HistoricCollegePlayer) []structs.CollegePlayer {
+	fullCollegePlayerList := make([]structs.CollegePlayer, 0, len(collegePlayers)+len(historicCollegePlayers))
+	fullCollegePlayerList = append(fullCollegePlayerList, collegePlayers...)
+	for _, h := range historicCollegePlayers {
+		cpRecord := structs.CollegePlayer{Model: h.Model, BasePlayer: h.BasePlayer, PlayerID: h.PlayerID, TeamID: h.TeamID}
+		fullCollegePlayerList = append(fullCollegePlayerList, cpRecord)
+	}
+	return fullCollegePlayerList
+}

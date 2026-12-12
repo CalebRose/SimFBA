@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/CalebRose/SimFBA/managers"
@@ -118,4 +119,15 @@ func FixSecondaryPositions(w http.ResponseWriter, r *http.Request) {
 func ImportAdditionalDCPositions(w http.ResponseWriter, r *http.Request) {
 	// managers.MigrateRetiredAndNFLPlayersToHistoricCFBTable()
 	managers.ImportNewDepthChartPositionRecords()
+}
+
+func BackfillAchievements(w http.ResponseWriter, r *http.Request) {
+	log.Print("achievement backfill started")
+	if err := managers.BackfillAchievements(); err != nil {
+		log.Printf("achievement backfill failed or was incomplete: %v", err)
+		http.Error(w, "Achievement backfill failed or was incomplete; see server logs", http.StatusInternalServerError)
+		return
+	}
+	log.Print("achievement backfill completed without reported errors")
+	w.WriteHeader(http.StatusNoContent)
 }

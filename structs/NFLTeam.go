@@ -19,6 +19,8 @@ type NFLTeam struct {
 	NFLAssistantName  string
 	WaiverOrder       uint
 	UsedTagThisSeason bool
+	TradesInASeason   uint8
+	CutsInASeason     uint8
 	Capsheet          NFLCapsheet          `gorm:"foreignKey:NFLTeamID"`
 	Contracts         []NFLContract        `gorm:"foreignKey:TeamID"`
 	DraftPicks        []NFLDraftPick       `gorm:"foreignKey:TeamID"`
@@ -83,4 +85,18 @@ func (bt *NFLTeam) ToggleTag() {
 func (bt *NFLTeam) ResetSeasonalData() {
 	bt.UsedTagThisSeason = false
 	bt.PenaltyMarks = 0
+	bt.TradesInASeason = 0
+	bt.CutsInASeason = 0
+}
+
+func (bt *NFLTeam) IncrementTrades() {
+	if bt.TradesInASeason < 255 {
+		bt.TradesInASeason++
+	}
+}
+
+func (bt *NFLTeam) IncrementCuts() {
+	if bt.CutsInASeason < 255 {
+		bt.CutsInASeason++
+	}
 }

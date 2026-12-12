@@ -1,6 +1,7 @@
 package managers
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"sort"
@@ -147,6 +148,11 @@ func ApproveTeamRequest(request structs.TeamRequest) structs.TeamRequest {
 	coach.SetTeam(uint(request.TeamID))
 
 	team.AssignUserToTeam(coach.CoachName)
+
+	ctx := context.Background()
+	if err := RewardAchievement(ctx, coach.CoachName, 275); err != nil {
+		log.Printf("RequestsManager: failed to award new coach achievement: %v", err)
+	}
 
 	seasonalGames := GetCollegeGamesByTeamIdAndSeasonId(teamId, seasonID, false)
 

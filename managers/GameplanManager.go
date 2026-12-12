@@ -307,6 +307,12 @@ func UpdateGameplan(updateGameplanDto structs.UpdateGameplanDTO) {
 	defaultFormations := defaultOffensiveSchemes[currentGameplan.OffensiveScheme]
 	currentGameplan.UpdateFormations(defaultFormations)
 	repository.SaveCFBGameplanRecord(currentGameplan, db)
+
+	// team := GetTeamByTeamID(strconv.Itoa(currentGameplan.TeamID))
+	// ctx := context.Background()
+	// if err := RewardAchievement(ctx, team.Coach, 277); err != nil {
+	// 	log.Printf("RequestsManager: failed to award saved gameplan achievement: %v", err)
+	// }
 }
 
 func UpdateNFLGameplan(updateGameplanDto structs.UpdateGameplanDTO) {

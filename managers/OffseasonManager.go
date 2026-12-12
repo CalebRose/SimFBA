@@ -798,3 +798,23 @@ func ResetSimCFBMediaPostCount() {
 		log.Printf("ResetSimCFBMediaPostCount: error resetting media points: %v", err)
 	}
 }
+
+func HandleRecruitingTeamProfileReset() {
+	db := dbprovider.GetInstance().GetDB()
+
+	teamProfiles := GetAllTeamRecruitingProfiles()
+
+	// sort team profiles by composite score
+	sort.Slice(teamProfiles, func(i, j int) bool {
+		return teamProfiles[i].CompositeScore > teamProfiles[j].CompositeScore
+	})
+
+	for idx, tp := range teamProfiles {
+		tp.AssignHistoricRank(idx + 1)
+		tp.ResetWeeklyPoints(50)
+		tp.ResetScholarshipCount()
+		tp.ResetStarCount()
+		tp.ResetScores()
+		repository.SaveRecruitingTeamProfile(tp, db)
+	}
+}

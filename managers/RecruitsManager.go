@@ -1,6 +1,7 @@
 package managers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -249,6 +250,10 @@ func SendScholarshipToRecruit(updateRecruitPointsDto structs.UpdateRecruitPoints
 	if !crootProfile.ScholarshipRevoked {
 		recruitingProfile.SubtractScholarshipsAvailable()
 	} else {
+		ctx := context.Background()
+		if err := RewardAchievement(ctx, recruitingProfile.Recruiter, 105); err != nil {
+			log.Printf("RecruitingManager: failed to award scholarship revocation achievement: %v", err)
+		}
 		recruitingProfile.ReallocateScholarship()
 	}
 

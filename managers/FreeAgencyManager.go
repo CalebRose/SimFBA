@@ -503,6 +503,14 @@ func SignFreeAgent(offer structs.FreeAgencyOffer, FreeAgent structs.NFLPlayer, t
 	}
 	FreeAgent.SignPlayer(int(NFLTeam.ID), NFLTeam.TeamAbbr)
 	db.Save(&FreeAgent)
+	if NFLTeam.ID == 0 {
+		log.Printf("achievement: signing team %d not found", offer.TeamID)
+	} else {
+		rewardExpensiveContract(NFLTeam, uint(ts.NFLSeasonID), offer.ContractLength, [10]float64{
+			offer.Y1BaseSalary, offer.Y2BaseSalary, offer.Y3BaseSalary, offer.Y4BaseSalary, offer.Y5BaseSalary,
+			offer.Y1Bonus, offer.Y2Bonus, offer.Y3Bonus, offer.Y4Bonus, offer.Y5Bonus,
+		})
+	}
 
 	// News Log
 	totalValue := offer.TotalSalary + offer.TotalBonus
