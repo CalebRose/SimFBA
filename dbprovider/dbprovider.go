@@ -113,7 +113,7 @@ func (p *Provider) InitDatabase() bool {
 	// Recruit
 	// db.AutoMigrate(&structs.Recruit{})
 	// db.AutoMigrate(&structs.RecruitPlayerProfile{})
-	db.AutoMigrate(&structs.RecruitingTeamProfile{})
+	// db.AutoMigrate(&structs.RecruitingTeamProfile{})
 	// db.AutoMigrate(&structs.RecruitPointAllocation{})
 	// db.AutoMigrate(&structs.RecruitRegion{})
 	// db.AutoMigrate(&structs.RecruitState{})
@@ -145,7 +145,7 @@ func (p *Provider) InitDatabase() bool {
 	// db.AutoMigrate(&structs.NFLPlayerGameSnaps{})
 	// db.AutoMigrate(&structs.NFLPlayerSeasonSnaps{})
 	// db.AutoMigrate(&structs.NFLUser{})
-	db.AutoMigrate(&structs.NFLTeam{})
+	// db.AutoMigrate(&structs.NFLTeam{})
 	// db.AutoMigrate(&structs.NFLTeamStats{})
 	// db.AutoMigrate(&structs.NFLTeamSeasonStats{})
 	// db.AutoMigrate(&structs.NFLStandings{})
