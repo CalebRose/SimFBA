@@ -43,15 +43,15 @@ func CFBProgressionMain() {
 				// Get Average Snaps
 				avgSnaps := getAverageSnaps(stats)
 
-				// Run Function to Determine if Player is Declaring Early
-				willDeclare := DetermineIfDeclaring(player, avgSnaps)
-
-				// Progress the Player
+				// Progress player attributes, overall, and age before evaluating declaration
 				if player.PrimeAge == 0 {
 					pa := util.GetPrimeAge(player.Position, player.Archetype)
 					player.AssignPrimeAge(uint(pa))
 				}
-				player = ProgressCollegePlayer(player, SeasonID, stats, snaps)
+				player = ProgressCollegePlayerAttributes(player, SeasonID, stats, snaps)
+
+				// Run Function to Determine if Player is Declaring Early using post-progression Overall and just-finished Year
+				willDeclare := DetermineIfDeclaring(player, avgSnaps)
 
 				if willDeclare {
 					player.GraduatePlayer()
@@ -127,6 +127,8 @@ func CFBProgressionMain() {
 					repository.DeleteCollegePlayerRecord(player, db)
 					continue
 				}
+				// Returning player: advance class year
+				player.Year++
 				fmt.Println("Saved " + player.FirstName + " " + player.LastName + "'s record")
 				repository.SaveCollegePlayerRecord(player, db)
 			}
@@ -1078,6 +1080,12 @@ func ProgressNFLPlayer(np structs.NFLPlayer, SeasonID string, totalSnaps, SnapsP
 }
 
 func ProgressCollegePlayer(cp structs.CollegePlayer, SeasonID string, stats []structs.CollegePlayerStats, snaps structs.CollegePlayerSeasonSnaps) structs.CollegePlayer {
+	cp = ProgressCollegePlayerAttributes(cp, SeasonID, stats, snaps)
+	cp.Year++
+	return cp
+}
+
+func ProgressCollegePlayerAttributes(cp structs.CollegePlayer, SeasonID string, stats []structs.CollegePlayerStats, snaps structs.CollegePlayerSeasonSnaps) structs.CollegePlayer {
 	totalSnaps := 0
 
 	for _, stat := range stats {
@@ -1693,8 +1701,8 @@ func ProgressCollegePlayer(cp structs.CollegePlayer, SeasonID string, stats []st
 		ZoneCoverage:  ZoneCoverage,
 	}
 
-	cp.Progress(progressions, false)
-
+	cp.Progress(progressions, true)
+	cp.Age++
 	cp.GetOverall()
 
 	return cp
