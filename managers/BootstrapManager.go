@@ -1,12 +1,17 @@
 package managers
 
 import (
+	"context"
+	"fmt"
 	"log"
 	"sort"
 	"strconv"
 	"sync"
+	time "time"
 
 	"github.com/CalebRose/SimFBA/dbprovider"
+	"github.com/CalebRose/SimFBA/firebase"
+	fbsvc "github.com/CalebRose/SimFBA/firebase"
 	"github.com/CalebRose/SimFBA/models"
 	"github.com/CalebRose/SimFBA/repository"
 	"github.com/CalebRose/SimFBA/structs"
@@ -203,7 +208,7 @@ func GetPlayerBootstrap(collegeID, proID string) BootstrapPlayerData {
 	}
 }
 
-func GetLandingBootstrap(collegeID, proID, ip string) BootstrapDataLanding {
+func GetLandingBootstrap(collegeID, proID, ip string, isKnownAIBot bool, botUA string) BootstrapDataLanding {
 	var wg sync.WaitGroup
 
 	// College Data
@@ -324,6 +329,23 @@ func GetLandingBootstrap(collegeID, proID, ip string) BootstrapDataLanding {
 	}
 
 	wg.Wait()
+
+	if isKnownAIBot {
+		log.Printf("Request identified as known AI bot: %s", botUA)
+		var report firebase.AdminReport
+		if len(collegeID) > 0 && collegeID != "0" {
+			report, _ = firebase.AIFetchReport(botUA, "simcfb", collegeTeam.TeamName, collegeTeam.Coach, collegeTeam.ID, ts)
+		} else if len(proID) > 0 && proID != "0" {
+			report, _ = firebase.AIFetchReport(botUA, "simnfl", proTeam.TeamName, proTeam.NFLOwnerName, proTeam.ID, ts)
+		}
+		id := fmt.Sprintf("ai-fetch-%s-%d-%d-%d", report.League, report.TeamID, report.WeekID, report.Phase)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := fbsvc.CreateAdminReport(ctx, id, report); err != nil {
+			log.Printf("GameplanManager: failed to create AI fetch report for league %s, team %d: %v", report.League, report.TeamID, err)
+		}
+	}
+
 	return BootstrapDataLanding{
 		CollegeTeam:          collegeTeam,
 		CollegeNotifications: collegeNotifications,

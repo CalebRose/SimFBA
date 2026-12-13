@@ -12,6 +12,27 @@ import (
 	"github.com/mailru/easyjson"
 )
 
+var botUAs = []string{
+	"gptbot",
+	"chatgpt-user",
+	"claudebot",
+	"oai-searchbot",
+	"claude-user",
+	"perplexity",
+	"ccbot",
+	"bytespider",
+}
+
+func isKnownAIBot(r *http.Request) (bool, string) {
+	ua := strings.ToLower(r.UserAgent())
+	for _, botUA := range botUAs {
+		if strings.Contains(ua, botUA) {
+			return true, botUA
+		}
+	}
+	return false, ""
+}
+
 func BootstrapTeamData(w http.ResponseWriter, r *http.Request) {
 	data := managers.GetTeamsBootstrap()
 	w.Header().Set("Content-Type", "application/json")
@@ -30,7 +51,8 @@ func BootstrapLandingData(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Request IP address: %s", ip)
 	collegeID := vars["collegeID"]
 	proID := vars["proID"]
-	data := managers.GetLandingBootstrap(collegeID, proID, ip)
+	isKnownAIBot, botUA := isKnownAIBot(r)
+	data := managers.GetLandingBootstrap(collegeID, proID, ip, isKnownAIBot, botUA)
 	bootstrapData, err := easyjson.Marshal(data)
 	if err != nil {
 		log.Printf("Failed to encode JSON response: %v", err)

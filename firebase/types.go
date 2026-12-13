@@ -56,6 +56,7 @@ const (
 	AdminReportBrokenGameplan
 	AdminReportTradeTransaction
 	AdminReportOther
+	AdminReportAIFetch
 )
 
 type AdminReport struct {

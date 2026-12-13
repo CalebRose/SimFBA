@@ -308,11 +308,14 @@ func UpdateGameplan(updateGameplanDto structs.UpdateGameplanDTO) {
 	currentGameplan.UpdateFormations(defaultFormations)
 	repository.SaveCFBGameplanRecord(currentGameplan, db)
 
-	// team := GetTeamByTeamID(strconv.Itoa(currentGameplan.TeamID))
-	// ctx := context.Background()
-	// if err := RewardAchievement(ctx, team.Coach, 277); err != nil {
-	// 	log.Printf("RequestsManager: failed to award saved gameplan achievement: %v", err)
-	// }
+	team := GetTeamByTeamID(strconv.Itoa(currentGameplan.TeamID))
+	if team.Coach != "" && team.Coach != "AI" {
+		ctx := context.Background()
+		if err := RewardAchievement(ctx, team.Coach, 277); err != nil {
+			log.Printf("RequestsManager: failed to award saved gameplan achievement: %v", err)
+		}
+	}
+
 }
 
 func UpdateNFLGameplan(updateGameplanDto structs.UpdateGameplanDTO) {
@@ -2739,5 +2742,23 @@ func FixOffensiveFormationNames() {
 		defaultFormations := defaultOffensiveSchemes[offensiveScheme]
 		gp.UpdateFormations(defaultFormations)
 		repository.SaveNFLGameplanRecord(gp, db)
+	}
+}
+
+func reportIncompleteRoster(league, message string, teamID uint, ts structs.Timestamp) {
+	if ts.ID == 0 {
+		log.Printf("GameplanManager: cannot report incomplete %s roster for team %d: timestamp unavailable", league, teamID)
+		return
+	}
+	report, err := fbsvc.IncompleteRosterReport(league, message, teamID, ts)
+	if err != nil {
+		log.Printf("GameplanManager: cannot report incomplete %s roster for team %d: %v", league, teamID, err)
+		return
+	}
+	id := fmt.Sprintf("incomplete-roster-%s-%d-%d-%d", report.League, report.TeamID, report.WeekID, report.Phase)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := fbsvc.CreateAdminReport(ctx, id, report); err != nil {
+		log.Printf("GameplanManager: failed to create incomplete %s roster report for team %d: %v", league, teamID, err)
 	}
 }

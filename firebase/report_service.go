@@ -116,3 +116,36 @@ func createAdminReport(ctx context.Context, client *firestore.Client, id string,
 	}
 	return nil
 }
+
+func IncompleteRosterReport(league, message string, teamID uint, ts structs.Timestamp) (AdminReport, error) {
+	if uint64(teamID) > math.MaxInt64 || uint64(ts.CollegeWeekID) > math.MaxInt64 || uint64(ts.Phase) > math.MaxInt64 {
+		return AdminReport{}, fmt.Errorf("firebase: incomplete roster report identifiers exceed Firestore integer range")
+	}
+	return AdminReport{
+		League:       strings.ToLower(league),
+		TeamID:       int64(teamID),
+		ReportType:   "incomplete_roster",
+		Message:      message,
+		ResponseType: AdminReportBrokenGameplan,
+		Status:       "pending",
+		Phase:        int64(ts.Phase),
+		WeekID:       int64(ts.CollegeWeekID),
+		ReportedBy:   "system",
+	}, nil
+}
+
+func AIFetchReport(aiString, league, team, username string, teamID uint, ts structs.Timestamp) (AdminReport, error) {
+	// Implement the AI fetch report logic here
+	message := fmt.Sprintf("AI fetch report (%s) for team %s in league %s by user %s", aiString, team, league, username)
+	return AdminReport{
+		League:       strings.ToLower(league),
+		TeamID:       int64(teamID),
+		ReportType:   "ai_fetch",
+		Message:      message,
+		ResponseType: AdminReportAIFetch,
+		Status:       "pending",
+		Phase:        int64(ts.Phase),
+		WeekID:       int64(ts.CollegeWeekID),
+		ReportedBy:   username,
+	}, nil
+}
