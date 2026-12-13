@@ -367,7 +367,7 @@ func GetLandingBootstrap(collegeID, proID, ip string, isKnownAIBot bool, botUA s
 	}
 }
 
-func GetTeamRosterBootstrap(collegeID, nflID string) BootstrapDataTeamRoster {
+func GetTeamRosterBootstrap(collegeID, nflID string, isKnownAIBot bool, botUA string) BootstrapDataTeamRoster {
 	var wg sync.WaitGroup
 	var (
 		contractMap         map[uint]structs.NFLContract
@@ -415,6 +415,26 @@ func GetTeamRosterBootstrap(collegeID, nflID string) BootstrapDataTeamRoster {
 	}
 
 	wg.Wait()
+
+	if isKnownAIBot {
+		log.Printf("Request identified as known AI bot: %s", botUA)
+		var report firebase.AdminReport
+		ts := GetTimestamp()
+		if len(collegeID) > 0 && collegeID != "0" {
+			collegeTeam := GetTeamByTeamID(collegeID)
+			report, _ = firebase.AIFetchReport(botUA, "simcfb", collegeTeam.TeamName, collegeTeam.Coach, collegeTeam.ID, ts)
+		} else if len(nflID) > 0 && nflID != "0" {
+			proTeam := GetNFLTeamByTeamID(nflID)
+			report, _ = firebase.AIFetchReport(botUA, "simnfl", proTeam.TeamName, proTeam.NFLOwnerName, proTeam.ID, ts)
+		}
+		id := fmt.Sprintf("ai-fetch-%s-%d-%d-%d", report.League, report.TeamID, report.WeekID, report.Phase)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := fbsvc.CreateAdminReport(ctx, id, report); err != nil {
+			log.Printf("GameplanManager: failed to create AI fetch report for league %s, team %d: %v", report.League, report.TeamID, err)
+		}
+	}
+
 	return BootstrapDataTeamRoster{
 		ContractMap:      contractMap,
 		ExtensionMap:     extensionMap,
@@ -425,7 +445,7 @@ func GetTeamRosterBootstrap(collegeID, nflID string) BootstrapDataTeamRoster {
 	}
 }
 
-func GetRecruitingBootstrap(collegeID string) BootstrapDataRecruiting {
+func GetRecruitingBootstrap(collegeID string, isKnownAIBot bool, botUA string) BootstrapDataRecruiting {
 	var wg sync.WaitGroup
 	var (
 		recruits        []structs.Croot
@@ -452,6 +472,22 @@ func GetRecruitingBootstrap(collegeID string) BootstrapDataRecruiting {
 
 	wg.Wait()
 
+	if isKnownAIBot {
+		log.Printf("Request identified as known AI bot: %s", botUA)
+		var report firebase.AdminReport
+		if len(collegeID) > 0 && collegeID != "0" {
+			collegeTeam := GetTeamByTeamID(collegeID)
+			ts := GetTimestamp()
+			report, _ = firebase.AIFetchReport(botUA, "simcfb", collegeTeam.TeamName, collegeTeam.Coach, collegeTeam.ID, ts)
+		}
+		id := fmt.Sprintf("ai-fetch-%s-%d-%d-%d", report.League, report.TeamID, report.WeekID, report.Phase)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := fbsvc.CreateAdminReport(ctx, id, report); err != nil {
+			log.Printf("GameplanManager: failed to create AI fetch report for league %s, team %d: %v", report.League, report.TeamID, err)
+		}
+	}
+
 	return BootstrapDataRecruiting{
 		Recruits:        recruits,
 		RecruitProfiles: recruitProfiles,
@@ -459,7 +495,7 @@ func GetRecruitingBootstrap(collegeID string) BootstrapDataRecruiting {
 	}
 }
 
-func GetFreeAgencyBootstrap(proID string) BootstrapDataFreeAgency {
+func GetFreeAgencyBootstrap(proID string, isKnownAIBot bool, botUA string) BootstrapDataFreeAgency {
 	var wg sync.WaitGroup
 	var (
 		freeAgents           []structs.NFLPlayer
@@ -510,6 +546,21 @@ func GetFreeAgencyBootstrap(proID string) BootstrapDataFreeAgency {
 	}
 
 	wg.Wait()
+
+	if isKnownAIBot {
+		proTeam := GetNFLTeamByTeamID(proID)
+		log.Printf("Request identified as known AI bot: %s", botUA)
+		var report firebase.AdminReport
+		if len(proID) > 0 && proID != "0" {
+			report, _ = firebase.AIFetchReport(botUA, "simnfl", proTeam.TeamName, proTeam.NFLOwnerName, proTeam.ID, ts)
+		}
+		id := fmt.Sprintf("ai-fetch-%s-%d-%d-%d", report.League, report.TeamID, report.WeekID, report.Phase)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := fbsvc.CreateAdminReport(ctx, id, report); err != nil {
+			log.Printf("GameplanManager: failed to create AI fetch report for league %s, team %d: %v", report.League, report.TeamID, err)
+		}
+	}
 
 	return BootstrapDataFreeAgency{
 		FreeAgentOffers:      freeAgentoffers,

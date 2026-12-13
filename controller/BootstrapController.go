@@ -93,7 +93,8 @@ func BootstrapTeamRosterData(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	collegeID := vars["collegeID"]
 	proID := vars["proID"]
-	data := managers.GetTeamRosterBootstrap(collegeID, proID)
+	isKnownAIBot, botUA := isKnownAIBot(r)
+	data := managers.GetTeamRosterBootstrap(collegeID, proID, isKnownAIBot, botUA)
 	bootstrapData, err := easyjson.Marshal(data)
 	if err != nil {
 		log.Printf("Failed to encode JSON response: %v", err)
@@ -106,7 +107,8 @@ func BootstrapRecruitingData(w http.ResponseWriter, r *http.Request) {
 	enableCors(&w)
 	vars := mux.Vars(r)
 	collegeID := vars["collegeID"]
-	data := managers.GetRecruitingBootstrap(collegeID)
+	isKnownAIBot, botUA := isKnownAIBot(r)
+	data := managers.GetRecruitingBootstrap(collegeID, isKnownAIBot, botUA)
 	bootstrapData, err := easyjson.Marshal(data)
 	if err != nil {
 		log.Printf("Failed to encode JSON response: %v", err)
@@ -119,7 +121,8 @@ func BootstrapFreeAgencyData(w http.ResponseWriter, r *http.Request) {
 	enableCors(&w)
 	vars := mux.Vars(r)
 	proID := vars["proID"]
-	data := managers.GetFreeAgencyBootstrap(proID)
+	isKnownAIBot, botUA := isKnownAIBot(r)
+	data := managers.GetFreeAgencyBootstrap(proID, isKnownAIBot, botUA)
 	bootstrapData, err := easyjson.Marshal(data)
 	if err != nil {
 		log.Printf("Failed to encode JSON response: %v", err)
