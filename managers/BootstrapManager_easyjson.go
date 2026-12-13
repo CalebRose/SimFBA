@@ -6715,6 +6715,10 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs14(in *jlexer.Lexer, o
 			out.WaiverOrder = uint(in.Uint())
 		case "UsedTagThisSeason":
 			out.UsedTagThisSeason = bool(in.Bool())
+		case "TradesInASeason":
+			out.TradesInASeason = uint8(in.Uint8())
+		case "CutsInASeason":
+			out.CutsInASeason = uint8(in.Uint8())
 		case "Capsheet":
 			easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs15(in, &out.Capsheet)
 		case "Contracts":
@@ -6882,6 +6886,8 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs14(in *jlexer.Lexer, o
 			out.PenaltyMarks = uint8(in.Uint8())
 		case "JerseyType":
 			out.JerseyType = uint8(in.Uint8())
+		case "LatestIP":
+			out.LatestIP = string(in.String())
 		case "LastLogin":
 			if data := in.Raw(); in.Ok() {
 				in.AddError((out.LastLogin).UnmarshalJSON(data))
@@ -6991,6 +6997,16 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAStructs14(out *jwriter.Writer
 		const prefix string = ",\"UsedTagThisSeason\":"
 		out.RawString(prefix)
 		out.Bool(bool(in.UsedTagThisSeason))
+	}
+	{
+		const prefix string = ",\"TradesInASeason\":"
+		out.RawString(prefix)
+		out.Uint8(uint8(in.TradesInASeason))
+	}
+	{
+		const prefix string = ",\"CutsInASeason\":"
+		out.RawString(prefix)
+		out.Uint8(uint8(in.CutsInASeason))
 	}
 	{
 		const prefix string = ",\"Capsheet\":"
@@ -7201,6 +7217,11 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAStructs14(out *jwriter.Writer
 		const prefix string = ",\"JerseyType\":"
 		out.RawString(prefix)
 		out.Uint8(uint8(in.JerseyType))
+	}
+	{
+		const prefix string = ",\"LatestIP\":"
+		out.RawString(prefix)
+		out.String(string(in.LatestIP))
 	}
 	{
 		const prefix string = ",\"LastLogin\":"
@@ -10767,6 +10788,8 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs13(in *jlexer.Lexer, o
 			out.PenaltyMarks = uint8(in.Uint8())
 		case "JerseyType":
 			out.JerseyType = uint8(in.Uint8())
+		case "LatestIP":
+			out.LatestIP = string(in.String())
 		case "LastLogin":
 			if data := in.Raw(); in.Ok() {
 				in.AddError((out.LastLogin).UnmarshalJSON(data))
@@ -11038,6 +11061,11 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAStructs13(out *jwriter.Writer
 		const prefix string = ",\"JerseyType\":"
 		out.RawString(prefix)
 		out.Uint8(uint8(in.JerseyType))
+	}
+	{
+		const prefix string = ",\"LatestIP\":"
+		out.RawString(prefix)
+		out.String(string(in.LatestIP))
 	}
 	{
 		const prefix string = ",\"LastLogin\":"
@@ -14511,6 +14539,16 @@ func easyjson83226b63DecodeGithubComCalebRoseSimFBAStructs24(in *jlexer.Lexer, o
 			out.DefensiveScheme = string(in.String())
 		case "Recruiter":
 			out.Recruiter = string(in.String())
+		case "Y1Rank":
+			out.Y1Rank = uint16(in.Uint16())
+		case "Y2Rank":
+			out.Y2Rank = uint16(in.Uint16())
+		case "Y3Rank":
+			out.Y3Rank = uint16(in.Uint16())
+		case "Y4Rank":
+			out.Y4Rank = uint16(in.Uint16())
+		case "Y5Rank":
+			out.Y5Rank = uint16(in.Uint16())
 		case "Recruits":
 			if in.IsNull() {
 				in.Skip()
@@ -14839,6 +14877,31 @@ func easyjson83226b63EncodeGithubComCalebRoseSimFBAStructs24(out *jwriter.Writer
 		const prefix string = ",\"Recruiter\":"
 		out.RawString(prefix)
 		out.String(string(in.Recruiter))
+	}
+	{
+		const prefix string = ",\"Y1Rank\":"
+		out.RawString(prefix)
+		out.Uint16(uint16(in.Y1Rank))
+	}
+	{
+		const prefix string = ",\"Y2Rank\":"
+		out.RawString(prefix)
+		out.Uint16(uint16(in.Y2Rank))
+	}
+	{
+		const prefix string = ",\"Y3Rank\":"
+		out.RawString(prefix)
+		out.Uint16(uint16(in.Y3Rank))
+	}
+	{
+		const prefix string = ",\"Y4Rank\":"
+		out.RawString(prefix)
+		out.Uint16(uint16(in.Y4Rank))
+	}
+	{
+		const prefix string = ",\"Y5Rank\":"
+		out.RawString(prefix)
+		out.Uint16(uint16(in.Y5Rank))
 	}
 	{
 		const prefix string = ",\"Recruits\":"
