@@ -106,4 +106,13 @@ func (up *UnsignedPlayer) MapFromRecruit(r Recruit) {
 	up.RecruitingBias = r.RecruitingBias
 	up.WorkEthic = r.WorkEthic
 	up.AcademicBias = r.AcademicBias
+	up.PrimeAge = r.PrimeAge
+	up.Clutch = r.Clutch
+	up.Shotgun = r.Shotgun
+	up.PositionTwo = r.PositionTwo
+	up.ArchetypeTwo = r.ArchetypeTwo
+	up.RelativeID = r.RelativeID
+	up.RelativeType = r.RelativeType
+	up.Notes = r.Notes
+	up.PlayerPreferences = r.PlayerPreferences
 }
