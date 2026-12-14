@@ -1045,20 +1045,42 @@ func TagPlayer(tagDTO structs.NFLTagDTO) {
 		fifthYearBonus = tagAmounts.Basic
 	}
 
-	extensionOffer := structs.NFLExtensionOffer{
-		NFLPlayerID:    nflPlayerRecord.ID,
-		TeamID:         nflContract.TeamID,
-		Team:           nflContract.Team,
-		ContractLength: 1,
-		Y1BaseSalary:   fifthYearSalary,
-		Y1Bonus:        fifthYearBonus,
-		IsAccepted:     true,
-		IsActive:       true,
-		IsTag:          true,
+	// Overwrite any existing tag offer for this player instead of creating a duplicate
+	existingOffers := GetExtensionOffersByPlayerID(playerID)
+	var existingTagOffer structs.NFLExtensionOffer
+	for _, o := range existingOffers {
+		if o.IsTag {
+			existingTagOffer = o
+			break
+		}
 	}
 
-	// SAVE
-	repository.CreateNFLExtensionOffer(extensionOffer, db)
+	if existingTagOffer.ID > 0 {
+		existingTagOffer.TeamID = nflContract.TeamID
+		existingTagOffer.Team = nflContract.Team
+		existingTagOffer.ContractLength = 1
+		existingTagOffer.Y1BaseSalary = fifthYearSalary
+		existingTagOffer.Y1Bonus = fifthYearBonus
+		existingTagOffer.IsAccepted = true
+		existingTagOffer.IsActive = true
+		existingTagOffer.IsRejected = false
+		existingTagOffer.IsTag = true
+		repository.SaveNFLExtensionOffer(existingTagOffer, db)
+	} else {
+		extensionOffer := structs.NFLExtensionOffer{
+			NFLPlayerID:    nflPlayerRecord.ID,
+			TeamID:         nflContract.TeamID,
+			Team:           nflContract.Team,
+			ContractLength: 1,
+			Y1BaseSalary:   fifthYearSalary,
+			Y1Bonus:        fifthYearBonus,
+			IsAccepted:     true,
+			IsActive:       true,
+			IsTag:          true,
+		}
+		repository.CreateNFLExtensionOffer(extensionOffer, db)
+	}
+
 	repository.SaveNFLPlayerRecord(nflPlayerRecord, db)
 }
 
