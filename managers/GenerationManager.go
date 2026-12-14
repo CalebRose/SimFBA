@@ -783,6 +783,8 @@ func createWalkon(position string, firstNameList [][]string, lastNameList [][]st
 		WorkEthic:      workEthic,
 		AcademicBias:   academicBias,
 		PrimeAge:       uint(primeAge),
+		Shotgun:        getShotgunVal(),
+		Clutch:         getClutchValue(),
 	}
 
 	basePlayer.GetOverall()

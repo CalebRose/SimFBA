@@ -297,6 +297,15 @@ func (cp *CollegePlayer) MapFromRecruit(r Recruit, t CollegeTeam) {
 	cp.RecruitingBias = r.RecruitingBias
 	cp.WorkEthic = r.WorkEthic
 	cp.AcademicBias = r.AcademicBias
+	cp.PrimeAge = r.PrimeAge
+	cp.Clutch = r.Clutch
+	cp.Shotgun = r.Shotgun
+	cp.PositionTwo = r.PositionTwo
+	cp.ArchetypeTwo = r.ArchetypeTwo
+	cp.RelativeID = r.RelativeID
+	cp.RelativeType = r.RelativeType
+	cp.Notes = r.Notes
+	cp.PlayerPreferences = r.PlayerPreferences
 }
 
 func (cp *CollegePlayer) AssignTeamValues(t CollegeTeam) {
