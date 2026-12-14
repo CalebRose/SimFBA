@@ -3,6 +3,7 @@ package managers
 import (
 	"errors"
 	"fmt"
+	"math/rand"
 	"strings"
 
 	"github.com/CalebRose/SimFBA/dbprovider"
@@ -347,7 +348,20 @@ func GenerateNFLPlayoffSchedule(req structs.NFLPlayoffScheduleRequest) ([]struct
 		),
 	}
 
+	wcTimeslots := []string{
+		"Sunday Noon",
+		"Sunday Noon",
+		"Sunday Afternoon",
+		"Sunday Afternoon",
+		"Sunday Evening",
+		"Sunday Evening",
+	}
+	rand.Shuffle(len(wcTimeslots), func(i, j int) {
+		wcTimeslots[i], wcTimeslots[j] = wcTimeslots[j], wcTimeslots[i]
+	})
+
 	for i := range wcGames {
+		wcGames[i].TimeSlot = wcTimeslots[i]
 		if err := db.Create(&wcGames[i]).Error; err != nil {
 			return nil, err
 		}
