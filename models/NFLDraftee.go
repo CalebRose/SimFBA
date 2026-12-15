@@ -98,6 +98,8 @@ func (n *NFLDraftee) Map(cp structs.CollegePlayer) {
 	n.PositionTwo = cp.PositionTwo
 	n.ArchetypeTwo = cp.ArchetypeTwo
 	n.PrimeAge = cp.PrimeAge
+	n.Clutch = cp.Clutch
+	n.Shotgun = cp.Shotgun
 }
 
 func (n *NFLDraftee) GetLetterGrades() {
