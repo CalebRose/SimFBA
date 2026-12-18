@@ -379,6 +379,7 @@ func GetCFBTeamDataForDiscord(id string) structs.CollegeTeamResponseData {
 }
 
 func GetCFBPlayByPlayStreamData(timeslot string, isFBS bool) []structs.StreamResponse {
+	go EnqueueCFBTimeslot(timeslot)
 	db := dbprovider.GetInstance().GetDB()
 	ts := GetTimestamp()
 	_, gameType := ts.GetCFBCurrentGameType()
@@ -488,6 +489,7 @@ func GetCFBPlayByPlayStreamData(timeslot string, isFBS bool) []structs.StreamRes
 }
 
 func GetNFLPlayByPlayStreamData(timeslot string) []structs.StreamResponse {
+	go EnqueueNFLTimeslot(timeslot)
 	ts := GetTimestamp()
 	db := dbprovider.GetInstance().GetDB()
 	_, gameType := ts.GetNFLCurrentGameType()

@@ -20,8 +20,10 @@ const maxStreamSlots = 8
 var (
 	cfbCronMu     sync.Mutex
 	cfbCronCancel context.CancelFunc
+	cfbScheduler  *StreamScheduler
 	nflCronMu     sync.Mutex
 	nflCronCancel context.CancelFunc
+	nflScheduler  *StreamScheduler
 )
 
 // PendingGame is a lightweight descriptor for a game waiting to enter a slot.
@@ -57,8 +59,11 @@ type StreamScheduler struct {
 	mu               sync.Mutex
 	ActiveSlots      [maxStreamSlots]*GameStream
 	Queue            []PendingGame
+	ActiveTimeslots  map[string]bool
+	SeasonID         string
+	WeekID           string
 	GameDay          string // "Thursday Night", "Friday Night", "Saturday Morning", etc.
-	League           string // "chl" or "phl"
+	League           string // "cfb" or "nfl"
 	isCollege        bool
 	CFBPlayByPlayMap map[uint][]structs.CollegePlayByPlay
 	NFLPlayByPlayMap map[uint][]structs.NFLPlayByPlay
@@ -306,13 +311,8 @@ func (s *StreamScheduler) Tick(ctx context.Context) {
 		if now.Before(slot.EndTime) {
 			continue
 		}
-		gameID := strconv.Itoa(int(slot.GameID))
-		if slot.League == "cfb" {
-			RevealCFBGameOnInterface(gameID)
-		} else {
-			RevealNFLGameOnInterface(gameID)
-		}
-		// Slot has elapsed — mark revealed and clear.
+		// Slot has elapsed — mark revealed in Firebase only so LiveField finishes
+		// streaming without spoiling SQL IsRevealed before the Discord feed.
 		go func(gameID uint, league string) {
 			writeCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
@@ -324,8 +324,11 @@ func (s *StreamScheduler) Tick(ctx context.Context) {
 	}
 
 	// 2. Fill freed slots from the queue.
-	for i, slot := range s.ActiveSlots {
-		if slot != nil || len(s.Queue) == 0 {
+	for i := 0; i < len(s.ActiveSlots); i++ {
+		if s.League == "nfl" && i > 3 {
+			continue
+		}
+		if s.ActiveSlots[i] != nil || len(s.Queue) == 0 {
 			continue
 		}
 		next, ok := s.dequeue()
@@ -392,6 +395,265 @@ func (s *StreamScheduler) IsIdle() bool {
 		}
 	}
 	return true
+}
+
+// EnqueueTimeslot idempotently adds complete, unrevealed games for a single
+// timeslot (e.g. "Saturday Morning", "Saturday Afternoon") to the running
+// scheduler's queue without disturbing games already streaming in ActiveSlots.
+func (s *StreamScheduler) EnqueueTimeslot(timeslot, weekID, seasonID string, isPreseason bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.ActiveTimeslots == nil {
+		s.ActiveTimeslots = make(map[string]bool)
+	}
+	if s.ActiveTimeslots[timeslot] {
+		return 0
+	}
+	s.ActiveTimeslots[timeslot] = true
+
+	// Build a set of already-active or queued GameIDs to prevent duplicates.
+	existing := make(map[uint]bool)
+	for _, slot := range s.ActiveSlots {
+		if slot != nil {
+			existing[slot.GameID] = true
+		}
+	}
+	for _, q := range s.Queue {
+		existing[q.GameID] = true
+	}
+
+	var userGames, aiGames []PendingGame
+	if s.isCollege {
+		if s.CFBPlayByPlayMap == nil {
+			s.CFBPlayByPlayMap = make(map[uint][]structs.CollegePlayByPlay)
+		}
+		games := GetCollegeGamesByTimeslotAndWeekId(weekID, timeslot, isPreseason)
+		gameIDs := make([]string, 0, len(games))
+		for _, g := range games {
+			if !g.GameComplete || g.IsRevealed || existing[g.ID] {
+				continue
+			}
+			gameIDs = append(gameIDs, strconv.Itoa(int(g.ID)))
+		}
+		if len(gameIDs) > 0 {
+			playByPlays := GetCFBPlayByPlaysByGameIDs(gameIDs)
+			for _, play := range playByPlays {
+				s.CFBPlayByPlayMap[uint(play.GameID)] = append(s.CFBPlayByPlayMap[uint(play.GameID)], play)
+			}
+		}
+		teamMap := GetCollegeTeamMap()
+		for _, g := range games {
+			if !g.GameComplete || g.IsRevealed || existing[g.ID] {
+				continue
+			}
+			homeTeam := teamMap[uint(g.HomeTeamID)]
+			awayTeam := teamMap[uint(g.AwayTeamID)]
+			pg := PendingGame{
+				GameID:       g.ID,
+				HomeTeamID:   uint(g.HomeTeamID),
+				AwayTeamID:   uint(g.AwayTeamID),
+				HomeTeam:     homeTeam.TeamAbbr,
+				AwayTeam:     awayTeam.TeamAbbr,
+				IsUserGame:   homeTeam.Coach != "AI" || awayTeam.Coach != "AI",
+				HomeTeamRank: int(g.HomeTeamRank),
+				AwayTeamRank: int(g.AwayTeamRank),
+				Arena:        g.Stadium,
+				City:         g.City,
+				State:        g.State,
+				Country:      "",
+				TimeSlot:     g.TimeSlot,
+			}
+			if pg.IsUserGame {
+				userGames = append(userGames, pg)
+			} else {
+				aiGames = append(aiGames, pg)
+			}
+		}
+	} else {
+		if s.NFLPlayByPlayMap == nil {
+			s.NFLPlayByPlayMap = make(map[uint][]structs.NFLPlayByPlay)
+		}
+		games := GetNFLGamesByTimeslotAndWeekId(weekID, timeslot, isPreseason)
+		gameIDs := make([]string, 0, len(games))
+		for _, g := range games {
+			if !g.GameComplete || g.IsRevealed || existing[g.ID] {
+				continue
+			}
+			gameIDs = append(gameIDs, strconv.Itoa(int(g.ID)))
+		}
+		if len(gameIDs) > 0 {
+			playByPlays := GetNFLPlayByPlaysByGameIDs(gameIDs)
+			for _, play := range playByPlays {
+				s.NFLPlayByPlayMap[uint(play.GameID)] = append(s.NFLPlayByPlayMap[uint(play.GameID)], play)
+			}
+		}
+		nflTeams := GetAllNFLTeams()
+		nflTeamMap := MakeNFLTeamMap(nflTeams)
+		for _, g := range games {
+			if !g.GameComplete || g.IsRevealed || existing[g.ID] {
+				continue
+			}
+			homeTeam := nflTeamMap[uint(g.HomeTeamID)]
+			awayTeam := nflTeamMap[uint(g.AwayTeamID)]
+			isUser := homeTeam.NFLOwnerName != "" || awayTeam.NFLOwnerName != "" ||
+				homeTeam.NFLGMName != "" || awayTeam.NFLGMName != ""
+			pg := PendingGame{
+				GameID:       g.ID,
+				HomeTeamID:   uint(g.HomeTeamID),
+				AwayTeamID:   uint(g.AwayTeamID),
+				HomeTeam:     homeTeam.TeamAbbr,
+				AwayTeam:     awayTeam.TeamAbbr,
+				IsUserGame:   isUser,
+				HomeTeamRank: 0,
+				AwayTeamRank: 0,
+				Arena:        g.Stadium,
+				City:         g.City,
+				State:        g.State,
+				Country:      "",
+				TimeSlot:     g.TimeSlot,
+			}
+			if pg.IsUserGame {
+				userGames = append(userGames, pg)
+			} else {
+				aiGames = append(aiGames, pg)
+			}
+		}
+	}
+
+	added := len(userGames) + len(aiGames)
+	// Insert newly activated timeslot's user games ahead of remaining AI games
+	// from earlier timeslots, or append at the end if you want strict FIFO.
+	s.Queue = append(s.Queue, append(userGames, aiGames...)...)
+	log.Printf("StreamScheduler(%s): enqueued timeslot %q (+%d games: %d user, %d AI)",
+		s.League, timeslot, added, len(userGames), len(aiGames))
+	return added
+}
+
+// EnqueueCFBTimeslot ensures a CFB StreamScheduler is running for the current
+// week and idempotently adds the given Discord-activated timeslot to its queue.
+func EnqueueCFBTimeslot(timeslot string) {
+	ts := GetTimestamp()
+	if ts.IsOffSeason || ts.CollegeSeasonOver {
+		return
+	}
+	weekID := strconv.Itoa(int(ts.CollegeWeekID))
+	seasonID := strconv.Itoa(int(ts.CollegeSeasonID))
+
+	cfbCronMu.Lock()
+	defer cfbCronMu.Unlock()
+
+	if cfbScheduler != nil && cfbScheduler.SeasonID == seasonID && cfbScheduler.WeekID == weekID && !cfbScheduler.IsIdle() {
+		cfbScheduler.EnqueueTimeslot(timeslot, weekID, seasonID, ts.CFBSpringGames)
+		return
+	}
+
+	if cfbCronCancel != nil {
+		cfbCronCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cfbCronCancel = cancel
+
+	if err := fbsvc.PurgeStaleLiveGames(ctx, "cfb"); err != nil {
+		log.Printf("EnqueueCFBTimeslot: PurgeStaleLiveGames(cfb): %v", err)
+	}
+
+	scheduler := &StreamScheduler{
+		League:          "cfb",
+		isCollege:       true,
+		SeasonID:        seasonID,
+		WeekID:          weekID,
+		ActiveTimeslots: make(map[string]bool),
+	}
+	added := scheduler.EnqueueTimeslot(timeslot, weekID, seasonID, ts.CFBSpringGames)
+	if added == 0 {
+		cancel()
+		return
+	}
+	cfbScheduler = scheduler
+	scheduler.Tick(ctx)
+
+	ticker := time.NewTicker(5 * time.Second)
+	go func() {
+		defer ticker.Stop()
+		defer cancel()
+		for {
+			select {
+			case <-ctx.Done():
+				log.Println("StreamScheduler(cfb): context cancelled, stopping")
+				return
+			case <-ticker.C:
+				scheduler.Tick(ctx)
+				if scheduler.IsIdle() {
+					log.Println("StreamScheduler(cfb): all games complete, stopping")
+					return
+				}
+			}
+		}
+	}()
+}
+
+// EnqueueNFLTimeslot ensures an NFL StreamScheduler is running for the current
+// week and idempotently adds the given Discord-activated timeslot to its queue.
+func EnqueueNFLTimeslot(timeslot string) {
+	ts := GetTimestamp()
+	if ts.IsOffSeason {
+		return
+	}
+	weekID := strconv.Itoa(int(ts.NFLWeekID))
+	seasonID := strconv.Itoa(int(ts.NFLSeasonID))
+
+	nflCronMu.Lock()
+	defer nflCronMu.Unlock()
+
+	if nflScheduler != nil && nflScheduler.SeasonID == seasonID && nflScheduler.WeekID == weekID && !nflScheduler.IsIdle() {
+		nflScheduler.EnqueueTimeslot(timeslot, weekID, seasonID, ts.NFLPreseason)
+		return
+	}
+
+	if nflCronCancel != nil {
+		nflCronCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	nflCronCancel = cancel
+
+	if err := fbsvc.PurgeStaleLiveGames(ctx, "nfl"); err != nil {
+		log.Printf("EnqueueNFLTimeslot: PurgeStaleLiveGames(nfl): %v", err)
+	}
+
+	scheduler := &StreamScheduler{
+		League:          "nfl",
+		isCollege:       false,
+		SeasonID:        seasonID,
+		WeekID:          weekID,
+		ActiveTimeslots: make(map[string]bool),
+	}
+	added := scheduler.EnqueueTimeslot(timeslot, weekID, seasonID, ts.NFLPreseason)
+	if added == 0 {
+		cancel()
+		return
+	}
+	nflScheduler = scheduler
+	scheduler.Tick(ctx)
+
+	ticker := time.NewTicker(5 * time.Second)
+	go func() {
+		defer ticker.Stop()
+		defer cancel()
+		for {
+			select {
+			case <-ctx.Done():
+				log.Println("StreamScheduler(nfl): context cancelled, stopping")
+				return
+			case <-ticker.C:
+				scheduler.Tick(ctx)
+				if scheduler.IsIdle() {
+					log.Println("StreamScheduler(nfl): all games complete, stopping")
+					return
+				}
+			}
+		}
+	}()
 }
 
 // StartCFBLiveStreamingCron initialises a CFB StreamScheduler, fills its queue,
